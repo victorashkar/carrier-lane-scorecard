@@ -1,0 +1,85 @@
+"""Plan delivery routes from one terminal with the Clarke-Wright savings method.
+
+Start with one truck per stop. Joining two routes end to end saves the distance
+    d(terminal, i) + d(terminal, j) - d(i, j)
+so joins are tried from the largest saving down, and kept only if the combined
+route still fits the truck's weight limit and the driver's working time.
+"""
+from dataclasses import dataclass
+from math import hypot
+
+TERMINAL = (0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class Stop:
+    stop_id: str
+    x_km: float
+    y_km: float
+    weight_lb: int
+    service_min: int
+
+
+@dataclass(frozen=True)
+class Truck:
+    capacity_lb: int = 12000
+    shift_min: int = 540
+    speed_kmh: float = 45.0
+
+
+def distance(a, b):
+    return hypot(a[0] - b[0], a[1] - b[1])
+
+
+def position(stop):
+    return stop.x_km, stop.y_km
+
+
+def route_km(route):
+    """Length of terminal -> stops in order -> terminal."""
+    points = [TERMINAL] + [position(stop) for stop in route] + [TERMINAL]
+    return sum(distance(a, b) for a, b in zip(points, points[1:]))
+
+
+def route_minutes(route, truck):
+    return route_km(route) / truck.speed_kmh * 60 + sum(s.service_min for s in route)
+
+
+def fits(route, truck):
+    return (sum(s.weight_lb for s in route) <= truck.capacity_lb
+            and route_minutes(route, truck) <= truck.shift_min)
+
+
+def savings_routes(stops, truck):
+    """Routes (lists of stops) that together visit every stop once."""
+    for stop in stops:
+        if not fits([stop], truck):
+            raise ValueError(f"stop {stop.stop_id} does not fit in any route on its own")
+    savings = []
+    for i, a in enumerate(stops):
+        for j in range(i + 1, len(stops)):
+            b = stops[j]
+            saved = (distance(TERMINAL, position(a)) + distance(TERMINAL, position(b))
+                     - distance(position(a), position(b)))
+            savings.append((-saved, i, j))
+    savings.sort()  # largest saving first, then input order
+
+    route_of = {i: [i] for i in range(len(stops))}  # stop index -> its shared route list
+    for negative, i, j in savings:
+        if negative >= 0:
+            break
+        first, second = route_of[i], route_of[j]
+        if first is second:
+            continue
+        # Only the two ends of a route can be joined. Turn both lists so that
+        # i is the last stop of the first one and j the first stop of the second.
+        if i not in (first[0], first[-1]) or j not in (second[0], second[-1]):
+            continue
+        left = first if first[-1] == i else first[::-1]
+        right = second if second[0] == j else second[::-1]
+        joined = left + right
+        if fits([stops[k] for k in joined], truck):
+            for k in joined:
+                route_of[k] = joined
+    unique = {id(route): route for route in route_of.values()}
+    return [[stops[k] for k in route] for route in unique.values()]
