@@ -7,6 +7,7 @@ from pathlib import Path
 from . import db
 from .audit import audit_invoices, summarise
 from .compare import Settings, compare_all
+from .explain import explain_lane
 from .generate import generate
 from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, to_cents
@@ -78,6 +79,7 @@ def cmd_compare(args, connection):
     if args.lane:
         for carrier_id, reason in sorted(results[0].excluded.items()):
             print(f"excluded {carrier_id}: {reason}")
+        print("\n" + "\n".join(explain_lane(results[0], args.late_cost)))
 
 
 def cmd_audit(args, connection):
