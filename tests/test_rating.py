@@ -1,6 +1,8 @@
 import unittest
 
-from lanescore.rating import RateBreak, billable_weight, linehaul_cents
+from lanescore.rating import (
+    NoPrice, RateBreak, Tariff, billable_weight, linehaul_cents, quote,
+)
 
 BREAKS = [RateBreak(0, 4000), RateBreak(500, 3000), RateBreak(1000, 2000)]
 
@@ -37,6 +39,27 @@ class BillableWeightTests(unittest.TestCase):
 
     def test_bulky_freight_uses_volume(self):
         self.assertEqual(billable_weight(300, 50, 10), 500)
+
+
+class QuoteTests(unittest.TestCase):
+    tariff = Tariff("C1", tuple(BREAKS), 6500, 3, 1850, 10, {"LIFTGATE": 7500})
+
+    def test_full_price_breakdown(self):
+        # 20 ft3 x 10 = 200 lb billable -> $80.00 linehaul, 18.5 % fuel = $14.80.
+        result = quote(self.tariff, 150, 20, ["LIFTGATE"])
+        self.assertEqual(result.billable_lb, 200)
+        self.assertEqual(result.linehaul_cents, 8000)
+        self.assertEqual(result.fuel_cents, 1480)
+        self.assertEqual(result.accessorial_cents, 7500)
+        self.assertEqual(result.total_cents, 16980)
+
+    def test_fuel_applies_to_the_minimum_charge(self):
+        # 18.5 % of $65.00 = $12.025, rounded half up to $12.03.
+        self.assertEqual(quote(self.tariff, 10, 1).fuel_cents, 1203)
+
+    def test_unoffered_service_has_no_price(self):
+        with self.assertRaises(NoPrice):
+            quote(self.tariff, 150, 20, ["LIFTGATE", "HAZMAT"])
 
 
 if __name__ == "__main__":
