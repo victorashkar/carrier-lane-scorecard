@@ -85,3 +85,13 @@ def on_time(connection, group_by, as_of):
             row["carrier_fault"], int(row["late_days"]))
         for row in connection.execute(query, {"as_of": as_of})
     ]
+
+
+def latest_date(connection):
+    """The last day on which anything happened, as an ISO date; None without shipments.
+
+    Used as the report date when the user gives none.
+    """
+    return connection.execute(
+        "SELECT MAX(MAX(ship_date, COALESCE(delivered_date, ship_date))) FROM shipments"
+    ).fetchone()[0]

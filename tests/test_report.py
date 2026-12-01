@@ -38,7 +38,9 @@ class WriteReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             report, guide = write_report(Path(folder) / "new", connection,
                                          [lane(DEAR_PUNCTUAL)], [], "2025-12-31")
-            self.assertIn("| C1 | 1 | 100.0% |", report.read_text(encoding="utf-8"))
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("| C1 | 1 | 100.0% |", text)
+            self.assertIn("synthetic", text)
             with guide.open(newline="") as handle:
                 rows = list(csv.DictReader(handle))
         self.assertEqual(rows[0]["primary"], "C2")

@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.kpi import on_time
+from lanescore.kpi import latest_date, on_time
 from tests.helpers import add_shipment, make_db
 
 
@@ -81,6 +81,15 @@ class ServiceDetailTests(KpiCase):
         self.db.execute("UPDATE shipments SET pieces_delivered = NULL")
         kpi = self.overall()
         self.assertEqual((kpi.on_time_rate, kpi.otif_rate), (1.0, 0.0))
+
+
+class LatestDateTests(KpiCase):
+    def test_last_shipping_or_delivery_day(self):
+        self.assertIsNone(latest_date(self.db))
+        add_shipment(self.db, "S1", shipped="2025-03-03", delivered="2025-03-06")
+        self.assertEqual(latest_date(self.db), "2025-03-06")
+        add_shipment(self.db, "S2", shipped="2025-03-10", promised="2025-03-13", delivered=None)
+        self.assertEqual(latest_date(self.db), "2025-03-10")
 
 
 if __name__ == "__main__":

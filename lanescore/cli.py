@@ -8,7 +8,7 @@ from . import db
 from .audit import audit_invoices, summarise
 from .compare import Settings, compare_all
 from .generate import generate
-from .kpi import GROUPS, on_time
+from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, to_cents
 from .reliability import LateRates
 from .report import percent, write_report
@@ -131,23 +131,24 @@ def build_parser():
 
     sub = add("kpi", cmd_kpi, "on-time delivery KPIs")
     sub.add_argument("--by", choices=GROUPS, default="carrier")
-    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("compare", cmd_compare, "best carrier per lane")
     sub.add_argument("--lane", help="show every carrier on one lane, such as CHI-DAL")
     sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
-    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("audit", cmd_audit, "check invoices against tariffs")
+    sub.set_defaults(as_of=None)
     sub.add_argument("--tolerance", type=to_cents, default="1.00", help="USD")
     sub.add_argument("--show", type=int, default=5, help="findings to print")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("report", cmd_report, "write a Markdown report and a routing guide CSV")
     sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
-    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--out", default="out")
     sub.add_argument("--db", default="data/freight.db")
 
@@ -165,6 +166,7 @@ def main(argv=None):
     try:
         if args.command in READS_DATABASE:
             with closing(db.connect(args.db)) as connection:
+                args.as_of = args.as_of or latest_date(connection)
                 args.function(args, connection)
         else:
             args.function(args)

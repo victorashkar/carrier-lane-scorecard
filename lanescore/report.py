@@ -39,6 +39,8 @@ def routing_guide(comparisons):
     return rows
 
 
+DATA_NOTE = ("The sample data is synthetic: a script in this repository generates it, and it "
+             "describes no real company.")
 GUIDE_HEADER = ["origin", "dest", "shipments", "primary", "backup", "avg_freight_usd",
                 "late_rate", "risk_cost_usd", "note"]
 
@@ -51,7 +53,7 @@ def write_report(folder, connection, comparisons, findings, as_of):
     guide_path = folder / "routing_guide.csv"
     write_csv(guide_path, GUIDE_HEADER, guide)
 
-    parts = [f"# Carrier scorecard as of {as_of}"]
+    parts = [f"# Carrier scorecard as of {as_of}", DATA_NOTE]
     for title, group in (("On-time delivery by carrier", "carrier"),
                          ("On-time delivery by promised month", "month")):
         parts.append(f"## {title}")
