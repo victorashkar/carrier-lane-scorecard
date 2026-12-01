@@ -5,7 +5,7 @@ from ..audit import audit_invoices, claims_by_carrier, summarise
 from ..explain import usd
 from ..money import format_usd
 from ..quote_steps import quote_steps
-from ..rating import NoPrice
+from ..rating import NoPrice, service_codes
 from ..tariffs import TariffBook
 from .charts import stacked_bars
 from .export import csv_download
@@ -82,8 +82,8 @@ def _correct_price(row, book):
     tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
     if tariff is None:
         return None, "The carrier has no tariff on this lane and date."
-    codes = [c for c in row["accessorials"].split(";") if c]
     try:
-        return quote_steps(tariff, row["weight_lb"], row["volume_ft3"], codes), None
+        return quote_steps(tariff, row["weight_lb"], row["volume_ft3"],
+                           service_codes(row["accessorials"])), None
     except NoPrice as reason:
         return None, f"{reason}."

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .billing_error import likely_cause
-from .rating import NoPrice, quote
+from .rating import NoPrice, quote_shipment, service_codes
 
 
 @dataclass(frozen=True)
@@ -46,14 +46,13 @@ def audit_invoices(connection, book, tolerance_cents=100):
         else:
             already_billed.add(row["shipment_id"])
             tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
-            codes = [c for c in row["accessorials"].split(";") if c]
-            expected = _expected_cents(tariff, row, codes)
+            expected = _expected_cents(tariff, row)
             kind = _amount_kind(row["billed_cents"], expected, tolerance_cents)
             if kind in ("OVERCHARGE", "UNDERCHARGE"):
                 cause = likely_cause(
                     row["billed_cents"], tariff,
                     book.other_periods(row["origin"], row["dest"], tariff),
-                    row["weight_lb"], row["volume_ft3"], codes)
+                    row["weight_lb"], row["volume_ft3"], service_codes(row["accessorials"]))
         if kind:
             findings.append(Finding(
                 row["invoice_id"], row["billed_for"], row["billed_by"], kind,
@@ -61,11 +60,11 @@ def audit_invoices(connection, book, tolerance_cents=100):
     return findings
 
 
-def _expected_cents(tariff, row, codes):
+def _expected_cents(tariff, row):
     if tariff is None:
         return None
     try:
-        return quote(tariff, row["weight_lb"], row["volume_ft3"], codes).total_cents
+        return quote_shipment(tariff, row).total_cents
     except NoPrice:
         return None
 

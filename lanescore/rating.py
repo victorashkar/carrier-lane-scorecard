@@ -82,6 +82,17 @@ class Quote:
         return self.linehaul_cents + self.fuel_cents + self.accessorial_cents
 
 
+def service_codes(text):
+    """Accessorial codes of a shipment row: 'LIFTGATE;INSIDE' -> ['LIFTGATE', 'INSIDE']."""
+    return [code for code in text.split(";") if code]
+
+
+def quote_shipment(tariff, shipment):
+    """Price of a row of the shipments table, or NoPrice."""
+    return quote(tariff, shipment["weight_lb"], shipment["volume_ft3"],
+                 service_codes(shipment["accessorials"]))
+
+
 class NoPrice(Exception):
     """The carrier does not publish a price for what was asked."""
 

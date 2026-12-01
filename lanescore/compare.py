@@ -9,7 +9,7 @@ like. The ranking then adds the expected cost of late deliveries:
 from dataclasses import dataclass
 from datetime import date
 
-from .rating import NoPrice, quote
+from .rating import NoPrice, quote_shipment
 
 
 @dataclass(frozen=True)
@@ -53,11 +53,10 @@ def _price_all(book, shipments, origin, dest):
     """{carrier_id: {shipment_id: Quote}}; missing entries could not be priced."""
     quotes = {carrier_id: {} for carrier_id in book.carriers_on(origin, dest)}
     for shipment in shipments:
-        codes = [c for c in shipment["accessorials"].split(";") if c]
         for carrier_id, tariff in book.find(origin, dest, shipment["ship_date"]).items():
             try:
-                quotes[carrier_id][shipment["shipment_id"]] = quote(
-                    tariff, shipment["weight_lb"], shipment["volume_ft3"], codes)
+                quotes[carrier_id][shipment["shipment_id"]] = quote_shipment(
+                    tariff, shipment)
             except NoPrice:
                 pass
     return quotes

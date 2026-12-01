@@ -1,7 +1,8 @@
 import unittest
 
 from lanescore.rating import (
-    NoPrice, RateBreak, Tariff, billable_weight, linehaul_cents, quote,
+    NoPrice, RateBreak, Tariff, billable_weight, linehaul_cents, quote, rate_at_each_break,
+    service_codes,
 )
 
 BREAKS = [RateBreak(0, 4000), RateBreak(500, 3000), RateBreak(1000, 2000)]
@@ -60,6 +61,17 @@ class QuoteTests(unittest.TestCase):
     def test_unoffered_service_has_no_price(self):
         with self.assertRaises(NoPrice):
             quote(self.tariff, 150, 20, ["LIFTGATE", "HAZMAT"])
+
+
+class HelperTests(unittest.TestCase):
+    def test_service_codes(self):
+        self.assertEqual(service_codes(""), [])
+        self.assertEqual(service_codes("LIFTGATE;INSIDE"), ["LIFTGATE", "INSIDE"])
+
+    def test_each_break_is_rated_at_its_own_weight(self):
+        rated = rate_at_each_break(600, BREAKS)
+        self.assertEqual([(r.rated_lb, r.cents) for r in rated],
+                         [(600, 24000), (600, 18000), (1000, 20000)])
 
 
 if __name__ == "__main__":
