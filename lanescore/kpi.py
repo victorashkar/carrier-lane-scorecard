@@ -100,11 +100,12 @@ class Kpi:
         return self.late_days / late if late else None
 
 
-def on_time(connection, group_by, as_of, early_days=None):
+def on_time(connection, group_by, as_of, early_days=None, carrier_id=None):
     """One Kpi per group, in name order.
 
     The delivery window opens `early_days` calendar days before the promised date;
-    None means that no delivery is too early.
+    None means that no delivery is too early. `carrier_id` limits the shipments to one
+    carrier.
     """
     query = f"""
         SELECT {GROUPS[group_by]} AS name,
@@ -119,12 +120,14 @@ def on_time(connection, group_by, as_of, early_days=None):
                SUM({DAYS_LATE_SQL}) AS late_days,
                SUM({LOST_SQL}) AS lost
         FROM ({STATUS_SQL})
+        WHERE :carrier_id IS NULL OR carrier_id = :carrier_id
         GROUP BY name ORDER BY name
     """
     return [
         Kpi(row["name"], row["due"], row["on_time"], row["still_open"], row["early"],
             row["in_full"], row["carrier_fault"], int(row["late_days"]), row["lost"])
-        for row in connection.execute(query, {"as_of": as_of, "early_days": early_days})
+        for row in connection.execute(query, {
+            "as_of": as_of, "early_days": early_days, "carrier_id": carrier_id})
     ]
 
 
