@@ -136,3 +136,41 @@ def spread(positions, gap):
             placed[index] = max(placed[index], previous + gap)
         previous = placed[index]
     return placed
+
+
+ROUTE_COLOURS = ("#2a78d6", "#eb6834", "#1f8a5b", "#8a4fc7", "#b8860b", "#c2417c")
+
+
+def route_map(label, depot, routes, describe):
+    """Stops and the way through them. `routes` are lists of (name, x, y).
+
+    Routes share colours when there are more than six; numbers tell them apart.
+    """
+    size, margin = 520, 24
+    points = [depot] + [(x, y) for route in routes for _, x, y in route]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    scale = (size - 2 * margin) / max(max(xs) - min(xs), max(ys) - min(ys), 1)
+
+    def place(x, y):  # north is up, so y is turned round
+        return margin + (x - min(xs)) * scale, margin + (max(ys) - y) * scale
+
+    parts = []
+    for number, route in enumerate(routes, 1):
+        colour = ROUTE_COLOURS[(number - 1) % len(ROUTE_COLOURS)]
+        way = [place(*depot)] + [place(x, y) for _, x, y in route] + [place(*depot)]
+        corners = " ".join(f"{x:.1f},{y:.1f}" for x, y in way)
+        parts.append(titled(
+            describe(number), f'<polyline points="{corners}" fill="none" stroke="{colour}" '
+                              'stroke-width="2" stroke-linejoin="round"/>'))
+        for name, stop_x, stop_y in route:
+            x, y = place(stop_x, stop_y)
+            parts.append(titled(
+                f"{name}, route {number}",
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="8" fill="{colour}" stroke="#fff" '
+                'stroke-width="2"/>',
+                f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" font-size="10" '
+                f'fill="#fff">{number}</text>'))
+    x, y = place(*depot)
+    parts.append(titled("terminal", f'<rect x="{x - 7:.1f}" y="{y - 7:.1f}" width="14" '
+                                    f'height="14" fill="{INK}"/>'))
+    return svg(size, size, label, parts)

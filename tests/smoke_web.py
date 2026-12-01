@@ -10,7 +10,8 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 ROOT = Path(__file__).parent.parent
-PAGES = ["/data/", "/kpi/", "/lanes/", "/lanes/CHI/DAL", "/quote/", "/audit/"]
+PAGES = ["/data/", "/kpi/", "/lanes/", "/lanes/CHI/DAL", "/quote/", "/audit/",
+         "/stops/"]
 
 
 def free_port():

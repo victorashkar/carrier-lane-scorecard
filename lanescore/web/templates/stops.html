@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block title %}Delivery stops{% endblock %}
+{% block main %}
+<form>
+  <label>Truck limit, lb <input name="capacity" value="{{ truck.capacity_lb }}" inputmode="numeric"></label>
+  <label>Shift, minutes <input name="shift" value="{{ truck.shift_min }}" inputmode="numeric"></label>
+  <label>Speed, km/h <input name="speed" value="{{ truck.speed_kmh|int }}" inputmode="numeric"></label>
+  <button>Plan</button>
+</form>
+{% if chart %}
+<section>
+  <h2>{{ rows|length }} route{{ "s" if rows|length > 1 }} for {{ stops|length }} stop{{ "s" if stops|length > 1 }}, {{ "%.1f"|format(km) }} km</h2>
+  <p>Driving to the nearest next stop instead would take {{ "%.1f"|format(nearest_km) }} km.</p>
+  <div style="max-width: 560px">{{ chart }}</div>
+  <p class="soft">The square is the terminal; the number on a stop is its route. Distances are straight lines, not roads.</p>
+</section>
+<section>
+  <h2>Routes</h2>
+  <table>
+    <thead><tr><th class="num">Route</th><th class="num">Stops</th><th class="num">Pounds</th><th class="num">Truck used</th><th class="num">Km</th>
+      <th class="num">Minutes</th><th class="num">Shift used</th><th>Order</th></tr></thead>
+    <tbody>{% for row in rows %}
+      <tr><td class="num">{{ loop.index }}</td><td class="num">{{ row.count }}</td><td class="num">{{ row.lb }}</td><td class="num">{{ (row.lb / truck.capacity_lb)|percent }}</td>
+        <td class="num">{{ "%.1f"|format(row.km) }}</td><td class="num">{{ "%.0f"|format(row.minutes) }}</td><td class="num">{{ (row.minutes / truck.shift_min)|percent }}</td><td>{{ row.stops }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{{ url_for('stops.export', capacity=truck.capacity_lb, shift=truck.shift_min, speed=truck.speed_kmh|int) }}">Download as CSV</a></p>
+</section>
+<section>
+  <h2>How the plan is made</h2>
+  <p>Every stop starts with its own truck. Two routes are joined where that saves the most distance, as long as the truck limit and
+    the shift allow it (Clarke-Wright savings). Then stretches of each route are turned round while that makes it shorter (2-opt).
+    The plan is good but not proven shortest.</p>
+</section>
+{% else %}
+<p>stops.csv holds no stops.</p>
+{% endif %}
+{% endblock %}
