@@ -9,7 +9,7 @@ from . import audit_page, data_page, kpi_page, lane_page, quote_page, stops_page
 from .inputs import InputError
 
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
-PAGES = [("data.index", "Data"), ("kpi.index", "On-time KPIs"),
+PAGES = [("data.index", "Data"), ("kpi.index", "On-time KPIs"), ("kpi.transit", "Transit"),
          ("lanes.index", "Lanes"), ("quote.index", "Quote"),
          ("audit.index", "Invoice audit"), ("stops.index", "Stops")]
 

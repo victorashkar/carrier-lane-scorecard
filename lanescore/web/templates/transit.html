@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block title %}Carriers against their own transit time{% endblock %}
+{% block main %}
+<form>
+  <label>Report date <input type="date" name="as_of" value="{{ as_of or '' }}"></label>
+  <button>Show</button>
+</form>
+{% if records %}
+<section>
+  <h2>Two clocks</h2>
+  <p>The promised date is what the customer was told. The quoted arrival is what the carrier offered: ship date plus transit
+    time in working days. A carrier that is too slow for the promise misses it even when it keeps its own quote. That is a
+    choice made by the shipper, so it belongs in carrier selection and not in a complaint to the carrier.</p>
+  {{ chart }}
+  <table>
+    <thead><tr><th>Carrier</th><th class="num">Shipments</th><th class="num">Kept the promise</th><th class="num">Kept its quote</th>
+      <th class="num">Quote too slow for promise</th><th class="num">Missed promise, kept quote</th></tr></thead>
+    <tbody>{% for r in records %}
+      <tr><td>{{ r.carrier_id }}</td><td class="num">{{ r.due }}</td><td class="num">{{ promised.get(r.carrier_id)|percent }}</td>
+        <td class="num">{{ r.kept_rate|percent }}</td><td class="num">{{ r.too_slow }}</td><td class="num">{{ r.missed_by_choice }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">Shipments count once their quoted arrival has passed; those without a tariff are left out. "Kept the promise" is the figure
+    of the on-time page.</p>
+</section>
+{% else %}
+<p>No quoted arrival has passed by {{ as_of or "any date" }}.</p>
+{% endif %}
+{% endblock %}

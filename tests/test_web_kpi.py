@@ -35,6 +35,13 @@ class KpiPageTests(WebCase):
 
         self.assertLess(otif(early_days="0"), otif())
 
+    def test_transit_page(self):
+        text = self.page("/kpi/transit")
+        self.assertIn("<svg", text)
+        self.assertIn("Kept its quote", text)
+        self.assertIn("Report date", self.page("/kpi/transit", status=400, as_of="x"))
+        self.assertIn("No quoted arrival has passed", self.page("/kpi/transit", as_of="2020-01-01"))
+
     def test_date_before_the_first_shipment(self):
         self.assertIn("No shipments were shipped by 2020-01-01",
                       self.page("/kpi/", as_of="2020-01-01"))

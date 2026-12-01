@@ -3,7 +3,10 @@ from flask import Blueprint, render_template, request
 
 from ..kpi import GROUPS, LOST_AFTER_DAYS, latest_date, on_time
 from ..report import percent
-from .charts import rate_ranges
+from ..tariffs import TariffBook
+from ..transit import transit_records
+from ..workdays import calendar_from
+from .charts import rate_ranges, stacked_bars
 from .export import csv_download
 from .inputs import iso_date, one_of, whole_number
 from .store import open_data
@@ -33,6 +36,21 @@ def index():
         for k in due])
     return render_template("kpi.html", by=by, as_of=as_of, early_days=early_days, kpis=kpis, labels=LABELS,
                            chart=chart if due else None, lost_after=LOST_AFTER_DAYS)
+
+
+@pages.get("/transit")
+def transit():
+    with open_data() as connection:
+        as_of = iso_date(request.args, "as_of", "Report date", latest_date(connection))
+        records = transit_records(
+            connection, TariffBook(connection), calendar_from(connection), as_of)
+        promised = {k.group: k.on_time_rate for k in on_time(connection, "carrier", as_of)}
+    chart = stacked_bars(
+        "Shipments by whether the carrier kept its quoted transit time",
+        ("kept the quote", "missed the quote"),
+        [(r.carrier_id, r.kept, r.due - r.kept) for r in records], str)
+    return render_template("transit.html", as_of=as_of, records=records, promised=promised,
+                           chart=chart)
 
 
 @pages.get("/export.csv")
