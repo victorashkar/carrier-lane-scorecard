@@ -25,21 +25,34 @@ def billable_weight(weight_lb, volume_ft3, min_density):
     return max(weight_lb, volume_ft3 * min_density)
 
 
-def linehaul_cents(weight_lb, breaks, min_charge_cents):
-    """Cheapest allowed linehaul charge.
+@dataclass(frozen=True)
+class RatedBreak:
+    """The charge when a shipment is rated at one weight break."""
 
-    A shipper may declare a heavier weight to reach a cheaper break (deficit
+    rate: RateBreak
+    rated_lb: int  # above the shipment's weight when a deficit weight is declared
+    cents: int
+
+
+def rate_at_each_break(weight_lb, breaks):
+    """A shipper may declare a heavier weight to reach a cheaper break (deficit
     weight rating), so every break is tried at max(actual weight, break weight).
     """
     if not breaks:
         raise ValueError("a tariff needs at least one weight break")
     if weight_lb <= 0:
         raise ValueError("weight must be positive")
-    best = min(
-        divide_half_up(max(weight_lb, b.min_weight_lb) * b.cents_per_cwt, 100)
-        for b in breaks
-    )
-    return max(best, min_charge_cents)
+    rated = []
+    for b in breaks:
+        rated_lb = max(weight_lb, b.min_weight_lb)
+        rated.append(RatedBreak(b, rated_lb, divide_half_up(rated_lb * b.cents_per_cwt, 100)))
+    return rated
+
+
+def linehaul_cents(weight_lb, breaks, min_charge_cents):
+    """Cheapest allowed linehaul charge."""
+    cheapest = min(rated.cents for rated in rate_at_each_break(weight_lb, breaks))
+    return max(cheapest, min_charge_cents)
 
 
 @dataclass(frozen=True)
