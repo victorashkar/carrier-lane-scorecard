@@ -91,6 +91,7 @@ def late_rates():
         "risk cost": lambda o: o.risk_cost_cents,
     }
     errors = {}  # (size, prior weight) -> list of mean errors, one per seed
+    by_weight = {}  # (size, prior weight) -> list of (hit share, extra USD)
     regret = {}  # (size, rule) -> list of (hit share, extra USD)
     for size in SIZES:
         for seed in SEEDS:
@@ -107,6 +108,9 @@ def late_rates():
                     abs(rates.late_rate(o.carrier_id, lane.origin, lane.dest)
                         - truth[o.carrier_id, lane.origin, lane.dest])
                     for lane in lanes for o in lane.options))
+                again = compare_all(connection, book, rates, calendar, settings)
+                by_weight.setdefault((size, weight), []).append(
+                    pick_regret(again, truth, settings, rules["risk cost"]))
             connection.close()
 
     print(f"\nLate-rate error in percentage points, mean of {len(SEEDS)} seeds")
@@ -114,6 +118,11 @@ def late_rates():
     for size in SIZES:
         print(f"  {size:>6} ships " + "".join(
             f"{100 * mean(errors[size, w]):>8.2f}" for w in PRIOR_WEIGHTS))
+
+    print("\nUSD per shipment above the truly best pick, for the same prior weights")
+    for size in SIZES:
+        print(f"  {size:>6} ships " + "".join(
+            f"{mean(e for _, e in by_weight[size, w]):>8.2f}" for w in PRIOR_WEIGHTS))
 
     print(f"\nCarrier picks against the truth, mean of {len(SEEDS)} seeds "
           f"(late delivery costs ${settings.late_cost_cents / 100:.0f})")

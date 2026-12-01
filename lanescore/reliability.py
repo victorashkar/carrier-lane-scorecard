@@ -7,7 +7,10 @@ class LateRates:
     """Late rates learned from shipments up to a report date.
 
     A lane with four shipments says little on its own, so its late rate is
-    blended with the same carrier's rate on all lanes.
+    blended with the same carrier's rate on all lanes. A weight of 10 does not
+    give the smallest error in the rate itself, but it gave the best carrier
+    picks on small data sets: taking the minimum over carriers rewards lucky
+    short histories, and blending damps them (benchmark.py prints the sweep).
     """
 
     def __init__(self, connection, as_of, prior_weight=10):
