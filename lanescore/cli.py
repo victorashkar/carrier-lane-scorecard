@@ -11,7 +11,7 @@ from .explain import explain_lane
 from .generate import generate
 from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, to_cents
-from .reliability import LateRates
+from .reliability import METHODS
 from .report import percent, write_report
 from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
@@ -65,7 +65,7 @@ def cmd_transit(args, connection):
 
 def run_comparison(args, connection):
     return compare_all(
-        connection, TariffBook(connection), LateRates(connection, args.as_of),
+        connection, TariffBook(connection), METHODS[args.method](connection, args.as_of),
         calendar_from(connection), Settings(late_cost_cents=args.late_cost, cost_per_day_cents=args.cost_per_day),
         args.as_of)
 
@@ -147,6 +147,8 @@ def build_parser():
                          help="USD per late delivery")
         sub.add_argument("--cost-per-day", type=to_cents, default="0",
                          help="USD for each calendar day a delivery is late")
+        sub.add_argument("--method", choices=METHODS, default="blended",
+                         help="how to estimate late rates")
 
     sub = add("generate", cmd_generate, "write a synthetic data set")
     sub.add_argument("--data", default="data")

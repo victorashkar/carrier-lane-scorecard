@@ -1,7 +1,10 @@
 <form>
   <label>Cost of a late delivery, USD <input name="late_cost" value="{{ '%.2f'|format(c.query.late_cost) }}" inputmode="decimal"></label>
   <label>Extra per day late, USD <input name="cost_per_day" value="{{ '%.2f'|format(c.query.cost_per_day) }}" inputmode="decimal"></label>
+  <label>Late rate <select name="method">{% for name in ("blended", "cautious") %}<option{% if name == c.method %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <label>Blending weight <input name="prior_weight" value="{{ c.prior_weight }}" inputmode="numeric"></label>
   <label>Report date <input type="date" name="as_of" value="{{ c.as_of or '' }}"></label>
   <button>Compare</button>
 </form>
+<p class="soft">Blended mixes a lane's own history with the carrier's record on all lanes; a higher weight trusts the lane less.
+  Cautious takes the worst late rate the lane's history allows, ignores the weight, and so favours carriers with a long record.</p>

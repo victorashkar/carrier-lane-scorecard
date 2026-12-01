@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.reliability import LateRates
+from lanescore.reliability import CautiousLateRates, LateRates
 from tests.helpers import add_shipment, make_db
 
 
@@ -50,6 +50,20 @@ class LateRatesTests(unittest.TestCase):
 
     def test_no_history_at_all(self):
         self.assertEqual(LateRates(self.db, "2025-12-31").late_rate("C1", "CHI", "DAL"), 0.5)
+
+
+class CautiousLateRatesTests(unittest.TestCase):
+    def test_few_shipments_are_trusted_less_than_many(self):
+        connection = make_db()
+        self.addCleanup(connection.close)
+        add_shipment(connection, "S1", lane=("CHI", "SEA"))
+        for n in range(20):
+            add_shipment(connection, f"A{n}")
+        rates = CautiousLateRates(connection, "2025-12-31")
+        # 0 late of n with z = 1.96: z^2 / (n + z^2)
+        self.assertAlmostEqual(rates.late_rate("C1", "CHI", "SEA"), 3.8416 / 4.8416)
+        self.assertAlmostEqual(rates.late_rate("C1", "CHI", "DAL"), 3.8416 / 23.8416)
+        self.assertEqual(rates.late_rate("C1", "ATL", "MIA"), 1.0)
 
 
 if __name__ == "__main__":

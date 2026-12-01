@@ -3,7 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from .kpi import DAYS_LATE_SQL, LOST_SQL, STATUS_SQL
-from .stats import blended_rate
+from .stats import blended_rate, wilson_interval
 
 
 @dataclass
@@ -77,3 +77,20 @@ class LateRates:
     def late_rate(self, carrier_id, origin, dest):
         late, due = self.history(carrier_id, origin, dest)
         return blended_rate(late, due, self.carrier_rate(carrier_id), self.prior_weight)
+
+
+class CautiousLateRates(LateRates):
+    """The upper end of the range for a lane's late rate instead of an estimate.
+
+    A carrier is believed to be as late as its history allows, so one with few
+    shipments looks bad until it has proved itself. Right when a late delivery is
+    very costly and trying out a carrier is not worth the risk; otherwise it keeps
+    new carriers from ever being tried.
+    """
+
+    def late_rate(self, carrier_id, origin, dest):
+        late, due = self.history(carrier_id, origin, dest)
+        return wilson_interval(late, due)[1] if due else 1.0
+
+
+METHODS = {"blended": LateRates, "cautious": CautiousLateRates}

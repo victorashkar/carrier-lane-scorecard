@@ -28,6 +28,16 @@ class LanePageTests(WebCase):
         self.assertEqual(len(free), 40)
         self.assertNotEqual(free, dear)
 
+    def test_cautious_rates_are_higher(self):
+        def rate(method):
+            text = self.page("/lanes/export.csv", method=method)
+            return {r["origin"] + r["dest"]: float(r["late_rate"])
+                    for r in csv.DictReader(io.StringIO(text))}
+
+        blended, cautious = rate("blended"), rate("cautious")
+        self.assertGreater(sum(cautious.values()), sum(blended.values()))
+        self.assertIn("Late rate: &#39;bold&#39;", self.page("/lanes/", status=400, method="bold"))
+
     def test_wrong_input_names_the_field(self):
         for query, message in (
                 ({"late_cost": "cheap"}, "Cost of a late delivery: &#39;cheap&#39;"),

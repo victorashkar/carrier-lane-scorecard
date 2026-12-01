@@ -6,14 +6,14 @@ from flask import Blueprint, render_template, request
 from ..compare import Settings, compare_all
 from ..explain import explain_lane, usd
 from ..kpi import latest_date
-from ..reliability import LateRates
+from ..reliability import METHODS
 from ..report import GUIDE_HEADER, routing_guide
 from ..sensitivity import best_by_late_cost
 from ..tariffs import TariffBook
 from ..workdays import calendar_from
 from .charts import crossing_lines, stacked_bars
 from .export import csv_download
-from .inputs import InputError, iso_date, money, whole_number
+from .inputs import InputError, iso_date, money, one_of, whole_number
 from .store import open_data
 
 pages = Blueprint("lanes", __name__, url_prefix="/lanes")
@@ -28,13 +28,14 @@ class Comparison:
     settings: Settings
     as_of: str
     prior_weight: int
+    method: str
 
     @property
     def query(self):
         """The inputs as address parameters, so links keep them."""
         return {"late_cost": self.settings.late_cost_cents / 100,
                 "cost_per_day": self.settings.cost_per_day_cents / 100,
-                "prior_weight": self.prior_weight, "as_of": self.as_of}
+                "prior_weight": self.prior_weight, "method": self.method, "as_of": self.as_of}
 
 
 def _compare():
@@ -44,12 +45,13 @@ def _compare():
         cost_per_day_cents=money(request.args, "cost_per_day", "Cost per day late",
                                  Settings.cost_per_day_cents, HIGHEST_COST))
     prior_weight = whole_number(request.args, "prior_weight", "Blending weight", 10, 0, 1000)
+    method = one_of(request.args, "method", "Late rate", list(METHODS), "blended")
     with open_data() as connection:
         as_of = iso_date(request.args, "as_of", "Report date", latest_date(connection))
         lanes = compare_all(connection, TariffBook(connection),
-                            LateRates(connection, as_of, prior_weight),
+                            METHODS[method](connection, as_of, prior_weight),
                             calendar_from(connection), settings, as_of)
-    return Comparison(lanes, settings, as_of, prior_weight)
+    return Comparison(lanes, settings, as_of, prior_weight, method)
 
 
 @pages.get("/")

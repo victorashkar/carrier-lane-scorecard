@@ -17,7 +17,7 @@ from lanescore.compare import Settings, compare_all
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
 from lanescore.load import load_directory
-from lanescore.reliability import LateRates
+from lanescore.reliability import CautiousLateRates, LateRates
 from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
 from lanescore.tariffs import TariffBook
 from lanescore.workdays import calendar_from
@@ -103,6 +103,10 @@ def late_rates():
             for rule, key in rules.items():
                 regret.setdefault((size, rule), []).append(
                     pick_regret(lanes, truth, settings, key))
+            cautious = compare_all(
+                connection, book, CautiousLateRates(connection, AS_OF), calendar, settings)
+            regret.setdefault((size, "cautious"), []).append(
+                pick_regret(cautious, truth, settings, rules["risk cost"]))
             for weight in PRIOR_WEIGHTS:
                 rates = LateRates(connection, AS_OF, weight)
                 errors.setdefault((size, weight), []).append(mean(
@@ -128,7 +132,7 @@ def late_rates():
     print(f"\nCarrier picks against the truth, mean of {len(SEEDS)} seeds "
           f"(late delivery costs ${settings.late_cost_cents / 100:.0f})")
     for size in SIZES:
-        for rule in rules:
+        for rule in (*rules, "cautious"):
             hit = mean(h for h, _ in regret[size, rule])
             extra = mean(e for _, e in regret[size, rule])
             print(f"  {size:>6} ships  {rule:<17} best pick on {hit:6.1%} of lanes, "
