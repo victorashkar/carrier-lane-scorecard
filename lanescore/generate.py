@@ -97,3 +97,98 @@ def make_rates(lanes, folder):
     write_csv(folder / "rates.csv", [
         "carrier_id", "origin", "dest", "valid_from", "valid_to", "min_weight_lb",
         "rate_per_cwt_usd", "min_charge_usd", "transit_days"], rows)
+
+
+SHIPMENT_HEADER = [
+    "shipment_id", "carrier_id", "origin", "dest", "ship_date", "promised_date",
+    "delivered_date", "weight_lb", "volume_ft3", "pieces_ordered", "pieces_delivered",
+    "accessorials", "exception_code"]
+
+
+def delay_days(rng, chance):
+    """0 with probability 1 - chance, otherwise 1, 2, 3 ... each half as likely."""
+    if rng.random() >= chance:
+        return 0
+    days = 1
+    while rng.random() < 0.5:
+        days += 1
+    return days
+
+
+def true_late_probability(offer, standard):
+    """Chance that delay_days() is larger than the slack before the promised day."""
+    slack = standard - offer["transit"]
+    if slack < 0:
+        return 1.0
+    return offer["delay"] * 0.5 ** slack
+
+
+def make_shipments(rng, lanes, folder, count):
+    calendar = WorkCalendar(HOLIDAYS)
+    workdays = [YEAR_START + timedelta(days=n) for n in range(365)]
+    workdays = [day for day in workdays if calendar.is_workday(day)]
+    rows = []
+    for number in range(1, count + 1):
+        lane = rng.choice(lanes)
+        offer = rng.choice(lane["offers"])
+        shipped = rng.choice(workdays)
+        promised = calendar.add_workdays(shipped, lane["standard"])
+        delay = delay_days(rng, offer["delay"])
+        delivered = calendar.add_workdays(shipped, offer["transit"] + delay)
+        lost = rng.random() < 0.002
+        arrived = delivered <= YEAR_END and not lost
+        weight = min(9500, max(60, round(rng.lognormvariate(6.6, 0.9))))
+        pieces = max(1, weight // 180)
+        services = [code for code in ACCESSORIALS if rng.random() < 0.08]
+        if offer["carrier_id"] == "C5" and "INSIDE" in services:
+            services.remove("INSIDE")
+        short = rng.random() < 0.02
+        reason = ""
+        if arrived and delivered > promised:
+            reason = rng.choice(["CARRIER", "CARRIER", "CARRIER", "WEATHER", "CONSIGNEE"])
+        rows.append([
+            f"S{number:06d}", offer["carrier_id"], lane["origin"], lane["dest"],
+            shipped.isoformat(), promised.isoformat(),
+            delivered.isoformat() if arrived else "",
+            weight, max(1, round(weight / rng.uniform(5, 22))), pieces,
+            (pieces - 1 if short else pieces) if arrived else "",
+            ";".join(services), reason,
+        ])
+    write_csv(folder / "shipments.csv", SHIPMENT_HEADER, rows + dirty_rows(rng, rows))
+    write_csv(folder / "truth_late.csv", ["carrier_id", "origin", "dest", "late_probability"], [
+        (offer["carrier_id"], lane["origin"], lane["dest"],
+         round(true_late_probability(offer, lane["standard"]), 6))
+        for lane in lanes for offer in lane["offers"]])
+    return rows
+
+
+def dirty_rows(rng, rows):
+    """Broken copies of some rows, so the loader has something to reject."""
+    broken = []
+    for index in range(len(rows) // 100):
+        row = list(rng.choice(rows))
+        row[0] = f"BAD{index:05d}"
+        fault = index % 5
+        if fault == 0:
+            row[0] = rows[0][0]  # duplicate id
+        elif fault == 1:
+            row[1] = "C99"  # unknown carrier
+        elif fault == 2:
+            row[7] = -row[7]
+        elif fault == 3:
+            row[4] = "2025-02-30"
+        else:
+            row[6] = "2024-12-01"  # delivered before it was shipped
+        broken.append(row)
+    return broken
+
+
+def generate(folder, shipments=12000, seed=7):
+    """Write a full data set. The same seed always gives the same files."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+    make_carriers(rng, folder)
+    lanes = make_lanes(rng)
+    make_rates(lanes, folder)
+    make_shipments(rng, lanes, folder, shipments)
