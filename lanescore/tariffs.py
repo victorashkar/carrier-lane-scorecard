@@ -53,3 +53,8 @@ class TariffBook:
             if valid_from <= day <= valid_to:
                 found[tariff.carrier_id] = tariff  # rows are ordered by valid_from
         return found
+
+    def other_periods(self, origin, dest, tariff):
+        """The same carrier's tariffs on the lane for other dates."""
+        return [t for _, _, t in self._by_lane.get((origin, dest), [])
+                if t.carrier_id == tariff.carrier_id and t is not tariff]

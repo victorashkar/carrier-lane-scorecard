@@ -89,7 +89,7 @@ def cmd_audit(args, connection):
         for kind, (count, cents) in summarise(findings).items()]))
     for f in findings[:args.show]:
         print(f"  {f.invoice_id} {f.kind}: billed {format_usd(f.billed_cents)}, "
-              f"expected {format_usd(f.expected_cents)}")
+              f"expected {format_usd(f.expected_cents)}" + (f"; {f.cause}" if f.cause else ""))
 
 
 def cmd_report(args, connection):

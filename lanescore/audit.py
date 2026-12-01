@@ -2,6 +2,7 @@
 from collections import Counter
 from dataclasses import dataclass
 
+from .billing_error import likely_cause
 from .rating import NoPrice, quote
 
 
@@ -11,6 +12,7 @@ class Finding:
     kind: str  # OVERCHARGE, UNDERCHARGE, DUPLICATE, NO_SHIPMENT, WRONG_CARRIER, NO_TARIFF
     billed_cents: int
     expected_cents: int  # what should have been paid for this invoice
+    cause: str = ""  # likely billing error of an over- or undercharge
 
     @property
     def difference_cents(self):
@@ -27,6 +29,7 @@ def audit_invoices(connection, book, tolerance_cents=100):
     findings = []
     already_billed = set()
     for row in connection.execute(query):
+        cause = ""
         if row["shipment_id"] is None or row["carrier_id"] is None:
             kind, expected = "NO_SHIPMENT", 0
         elif row["billed_by"] != row["carrier_id"]:
@@ -35,18 +38,24 @@ def audit_invoices(connection, book, tolerance_cents=100):
             kind, expected = "DUPLICATE", 0
         else:
             already_billed.add(row["shipment_id"])
-            expected = _expected_cents(row, book)
+            tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
+            codes = [c for c in row["accessorials"].split(";") if c]
+            expected = _expected_cents(tariff, row, codes)
             kind = _amount_kind(row["billed_cents"], expected, tolerance_cents)
+            if kind in ("OVERCHARGE", "UNDERCHARGE"):
+                cause = likely_cause(
+                    row["billed_cents"], tariff,
+                    book.other_periods(row["origin"], row["dest"], tariff),
+                    row["weight_lb"], row["volume_ft3"], codes)
         if kind:
-            findings.append(Finding(row["invoice_id"], kind, row["billed_cents"], expected or 0))
+            findings.append(Finding(
+                row["invoice_id"], kind, row["billed_cents"], expected or 0, cause))
     return findings
 
 
-def _expected_cents(row, book):
-    tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
+def _expected_cents(tariff, row, codes):
     if tariff is None:
         return None
-    codes = [c for c in row["accessorials"].split(";") if c]
     try:
         return quote(tariff, row["weight_lb"], row["volume_ft3"], codes).total_cents
     except NoPrice:
