@@ -88,8 +88,9 @@ def cmd_audit(args, connection):
         [kind, count, format_usd(cents)]
         for kind, (count, cents) in summarise(findings).items()]))
     for f in findings[:args.show]:
+        expected = "unknown" if f.expected_cents is None else format_usd(f.expected_cents)
         print(f"  {f.invoice_id} {f.kind}: billed {format_usd(f.billed_cents)}, "
-              f"expected {format_usd(f.expected_cents)}" + (f"; {f.cause}" if f.cause else ""))
+              f"expected {expected}" + (f"; {f.cause}" if f.cause else ""))
 
 
 def cmd_report(args, connection):

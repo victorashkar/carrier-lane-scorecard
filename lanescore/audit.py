@@ -1,6 +1,7 @@
 """Freight invoice audit: recompute every charge from the tariff and compare."""
 from collections import Counter
 from dataclasses import dataclass
+from typing import Optional
 
 from .billing_error import likely_cause
 from .rating import NoPrice, quote
@@ -11,11 +12,14 @@ class Finding:
     invoice_id: str
     kind: str  # OVERCHARGE, UNDERCHARGE, DUPLICATE, NO_SHIPMENT, WRONG_CARRIER, NO_TARIFF
     billed_cents: int
-    expected_cents: int  # what should have been paid for this invoice
+    expected_cents: Optional[int]  # what should be paid; None if no tariff says
     cause: str = ""  # likely billing error of an over- or undercharge
 
     @property
     def difference_cents(self):
+        """Billed above what is due. A bill that cannot be checked counts as neither."""
+        if self.expected_cents is None:
+            return 0
         return self.billed_cents - self.expected_cents
 
 
@@ -49,7 +53,7 @@ def audit_invoices(connection, book, tolerance_cents=100):
                     row["weight_lb"], row["volume_ft3"], codes)
         if kind:
             findings.append(Finding(
-                row["invoice_id"], kind, row["billed_cents"], expected or 0, cause))
+                row["invoice_id"], kind, row["billed_cents"], expected, cause))
     return findings
 
 

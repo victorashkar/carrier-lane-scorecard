@@ -53,7 +53,9 @@ class AuditTests(unittest.TestCase):
     def test_shipment_without_a_tariff(self):
         add_shipment(self.db, "S2", lane=("CHI", "SEA"))
         self.bill("I1", 5000, shipment="S2")
-        self.assertEqual(self.audit(), [("I1", "NO_TARIFF", 5000)])
+        self.assertEqual(self.audit(), [("I1", "NO_TARIFF", 0)])
+        finding = audit_invoices(self.db, TariffBook(self.db))[0]
+        self.assertIsNone(finding.expected_cents)
 
     def test_summary_adds_up_by_kind(self):
         self.bill("I1", 23000)
