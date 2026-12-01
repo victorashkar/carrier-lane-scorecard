@@ -1,0 +1,163 @@
+"""Command line: python3 -m lanescore <command>."""
+import argparse
+import sys
+from contextlib import closing
+from pathlib import Path
+
+from . import db
+from .audit import audit_invoices, summarise
+from .compare import Settings, compare_all
+from .generate import generate
+from .kpi import GROUPS, on_time
+from .load import load_directory
+from .money import format_usd, to_cents
+from .reliability import LateRates
+from .stats import wilson_interval
+from .stops import Truck, plan, read_stops, route_km, route_minutes, total_km
+from .tariffs import TariffBook
+from .workdays import calendar_from, parse_date
+
+READS_DATABASE = {"kpi", "compare", "audit"}
+
+
+def percent(rate):
+    return "-" if rate is None else f"{rate:.1%}"
+
+
+def table(header, rows):
+    """Plain text table with aligned columns."""
+    cells = [header] + [[str(value) for value in row] for row in rows]
+    widths = [max(len(row[i]) for row in cells) for i in range(len(header))]
+    return "\n".join("  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip()
+                     for row in cells)
+
+
+def cmd_generate(args):
+    generate(args.data, args.shipments, args.seed)
+    print(f"wrote synthetic data to {args.data}")
+
+
+def cmd_load(args):
+    connection = db.create(args.db)
+    counts, rejects = load_directory(connection, args.data)
+    connection.close()
+    print(table(["file", "rows"], counts.items()))
+    print(f"\n{len(rejects)} rows rejected")
+    for reject in rejects[:args.show]:
+        print(f"  {reject.file} line {reject.line}: {reject.reason}")
+
+
+def cmd_kpi(args, connection):
+    rows = []
+    for k in on_time(connection, args.by, args.as_of):
+        low, high = wilson_interval(k.on_time, k.due) if k.due else (None, None)
+        late = k.average_days_late
+        rows.append([k.group, k.due, percent(k.on_time_rate), f"{percent(low)}-{percent(high)}",
+                     percent(k.otif_rate), percent(k.carrier_on_time_rate),
+                     "-" if late is None else f"{late:.1f}", k.open])
+    print(table([args.by, "due", "on time", "95% range", "OTIF", "excl. excused",
+                 "days late", "open"], rows))
+
+
+def cmd_compare(args, connection):
+    results = compare_all(
+        connection, TariffBook(connection), LateRates(connection, args.as_of),
+        calendar_from(connection), Settings(late_cost_cents=args.late_cost), args.as_of)
+    if args.lane:
+        results = [r for r in results if f"{r.origin}-{r.dest}" == args.lane]
+        if not results:
+            raise ValueError(f"no shipments on lane {args.lane}")
+    rows = []
+    for lane in results:
+        for rank, option in enumerate(lane.options, 1):
+            rows.append([f"{lane.origin}-{lane.dest}", rank, option.carrier_id,
+                         format_usd(round(option.average_freight_cents)),
+                         percent(option.late_rate), format_usd(round(option.risk_cost_cents))])
+            if not args.lane:
+                break
+    print(table(["lane", "rank", "carrier", "avg freight", "late", "risk cost"], rows))
+    if args.lane:
+        for carrier_id, reason in sorted(results[0].excluded.items()):
+            print(f"excluded {carrier_id}: {reason}")
+
+
+def cmd_audit(args, connection):
+    findings = audit_invoices(connection, TariffBook(connection), args.tolerance)
+    print(table(["finding", "invoices", "net USD"], [
+        [kind, count, format_usd(cents)]
+        for kind, (count, cents) in summarise(findings).items()]))
+    for f in findings[:args.show]:
+        print(f"  {f.invoice_id} {f.kind}: billed {format_usd(f.billed_cents)}, "
+              f"expected {format_usd(f.expected_cents)}")
+
+
+def cmd_routes(args):
+    truck = Truck(capacity_lb=args.capacity)
+    routes = plan(read_stops(args.stops), truck)
+    print(table(["route", "stops", "lb", "km", "minutes", "order"], [
+        [n, len(route), sum(s.weight_lb for s in route), f"{route_km(route):.1f}",
+         f"{route_minutes(route, truck):.0f}", " ".join(s.stop_id for s in route)]
+        for n, route in enumerate(routes, 1)]))
+    print(f"total {total_km(routes):.1f} km")
+
+
+def iso_date(text):
+    return parse_date(text).isoformat()
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="lanescore", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, function, help_text):
+        sub = commands.add_parser(name, help=help_text)
+        sub.set_defaults(function=function)
+        return sub
+
+    sub = add("generate", cmd_generate, "write a synthetic data set")
+    sub.add_argument("--data", default="data")
+    sub.add_argument("--shipments", type=int, default=12000)
+    sub.add_argument("--seed", type=int, default=7)
+
+    sub = add("load", cmd_load, "load the CSV files into SQLite")
+    sub.add_argument("--data", default="data")
+    sub.add_argument("--db", default="data/freight.db")
+    sub.add_argument("--show", type=int, default=5, help="rejected rows to print")
+
+    sub = add("kpi", cmd_kpi, "on-time delivery KPIs")
+    sub.add_argument("--by", choices=GROUPS, default="carrier")
+    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("compare", cmd_compare, "best carrier per lane")
+    sub.add_argument("--lane", help="show every carrier on one lane, such as CHI-DAL")
+    sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
+    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("audit", cmd_audit, "check invoices against tariffs")
+    sub.add_argument("--tolerance", type=to_cents, default="1.00", help="USD")
+    sub.add_argument("--show", type=int, default=5, help="findings to print")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("routes", cmd_routes, "plan delivery stops")
+    sub.add_argument("--stops", default="data/stops.csv")
+    sub.add_argument("--capacity", type=int, default=12000, help="truck limit in lb")
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.command in READS_DATABASE and not Path(args.db).exists():
+        print(f"error: {args.db} not found; run 'generate' and 'load' first", file=sys.stderr)
+        return 2
+    try:
+        if args.command in READS_DATABASE:
+            with closing(db.connect(args.db)) as connection:
+                args.function(args, connection)
+        else:
+            args.function(args)
+    except (ValueError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0

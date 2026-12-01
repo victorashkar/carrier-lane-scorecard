@@ -1,0 +1,70 @@
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from lanescore.cli import main
+
+
+class CliTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.data = cls.temp.name
+        cls.db = str(Path(cls.data) / "freight.db")
+        cls.run_cli("generate", "--data", cls.data, "--shipments", "1500")
+        cls.loaded = cls.run_cli("load", "--data", cls.data, "--db", cls.db)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    @staticmethod
+    def run_cli(*args):
+        """(exit code, stdout, stderr)"""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_load_reports_rejects(self):
+        self.assertIn("15 rows rejected", self.loaded[1])
+
+    def test_kpi_for_every_grouping(self):
+        for group in ("carrier", "lane", "month", "carrier_lane", "all"):
+            code, out, _ = self.run_cli("kpi", "--by", group, "--db", self.db)
+            self.assertEqual(code, 0)
+            self.assertIn("on time", out)
+
+    def test_compare_all_lanes_and_one_lane(self):
+        self.assertEqual(len(self.run_cli("compare", "--db", self.db)[1].splitlines()), 41)
+        code, out, _ = self.run_cli("compare", "--lane", "CHI-DAL", "--db", self.db)
+        self.assertEqual(code, 0)
+        self.assertIn("CHI-DAL  1", out)
+
+    def test_unknown_lane_is_an_error(self):
+        code, _, err = self.run_cli("compare", "--lane", "AAA-BBB", "--db", self.db)
+        self.assertEqual(code, 1)
+        self.assertIn("AAA-BBB", err)
+
+    def test_audit_and_routes(self):
+        self.assertIn("OVERCHARGE", self.run_cli("audit", "--db", self.db)[1])
+        self.assertIn("total", self.run_cli("routes", "--stops", f"{self.data}/stops.csv")[1])
+
+    def test_stops_file_without_a_column(self):
+        path = Path(self.data) / "short.csv"
+        path.write_text("stop_id,x_km\nA,1\n")
+        code, _, err = self.run_cli("routes", "--stops", str(path))
+        self.assertEqual(code, 1)
+        self.assertIn("weight_lb", err)
+
+    def test_missing_database(self):
+        code, _, err = self.run_cli("kpi", "--db", "no-such.db")
+        self.assertEqual(code, 2)
+        self.assertIn("generate", err)
+        self.assertFalse(Path("no-such.db").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -114,6 +114,10 @@ def read_stops(path):
     stops, seen = [], set()
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
+        missing = {"stop_id", "x_km", "y_km", "weight_lb", "service_min"}
+        missing -= set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"{path} has no column {', '.join(sorted(missing))}")
         for row in reader:
             try:
                 stop = Stop(row["stop_id"], float(row["x_km"]), float(row["y_km"]),
