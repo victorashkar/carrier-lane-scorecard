@@ -37,6 +37,9 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("on time", out)
 
+    def test_transit_lists_every_carrier(self):
+        self.assertEqual(len(self.run_cli("transit", "--db", self.db)[1].splitlines()), 9)
+
     def test_compare_all_lanes_and_one_lane(self):
         self.assertEqual(len(self.run_cli("compare", "--db", self.db)[1].splitlines()), 41)
         code, out, _ = self.run_cli("compare", "--lane", "CHI-DAL", "--db", self.db)

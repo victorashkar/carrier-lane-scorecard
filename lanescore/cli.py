@@ -15,10 +15,11 @@ from .reliability import LateRates
 from .report import percent, write_report
 from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
+from .transit import transit_records
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
 
-READS_DATABASE = {"kpi", "compare", "audit", "report"}
+READS_DATABASE = {"kpi", "transit", "compare", "audit", "report"}
 
 
 def table(header, rows):
@@ -52,6 +53,14 @@ def cmd_kpi(args, connection):
                      "-" if late is None else f"{late:.1f}", k.lost, k.open])
     print(table([args.by, "due", "on time", "95% range", "in window", "OTIF", "excl. excused",
                  "days late", "lost", "not due"], rows))
+
+
+def cmd_transit(args, connection):
+    print(table(["carrier", "due", "kept quoted transit", "too slow for promise",
+                 "missed promise by choice"], [
+        [r.carrier_id, r.due, percent(r.kept_rate), r.too_slow, r.missed_by_choice]
+        for r in transit_records(connection, TariffBook(connection), calendar_from(connection),
+                                 args.as_of)]))
 
 
 def run_comparison(args, connection):
@@ -152,6 +161,10 @@ def build_parser():
     sub.add_argument("--by", choices=GROUPS, default="carrier")
     sub.add_argument("--early-days", type=int,
                      help="earliest allowed delivery, days before the promised date")
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("transit", cmd_transit, "carriers against their own quoted transit time")
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
 
