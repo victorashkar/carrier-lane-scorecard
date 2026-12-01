@@ -83,3 +83,26 @@ def savings_routes(stops, truck):
                 route_of[k] = joined
     unique = {id(route): route for route in route_of.values()}
     return [[stops[k] for k in route] for route in unique.values()]
+
+
+def two_opt(route):
+    """Reverse stretches of a route while that makes it shorter."""
+    best = list(route)
+    improved = True
+    while improved:
+        improved = False
+        for start in range(len(best) - 1):
+            for end in range(start + 1, len(best)):
+                candidate = best[:start] + best[start:end + 1][::-1] + best[end + 1:]
+                if route_km(candidate) < route_km(best) - 1e-9:
+                    best, improved = candidate, True
+    return best
+
+
+def plan(stops, truck=Truck()):
+    """Savings routes, each tidied with 2-opt. 2-opt never adds time or weight."""
+    return [two_opt(route) for route in savings_routes(stops, truck)]
+
+
+def total_km(routes):
+    return sum(route_km(route) for route in routes)
