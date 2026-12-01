@@ -43,5 +43,31 @@ class OnTimeTests(KpiCase):
         self.assertEqual(lanes, ["CHI-DAL", "CHI-SEA"])
 
 
+class ServiceDetailTests(KpiCase):
+    def test_otif_needs_every_piece(self):
+        add_shipment(self.db, "S1")
+        add_shipment(self.db, "S2", received=3)
+        kpi = self.overall()
+        self.assertEqual((kpi.on_time_rate, kpi.otif_rate), (1.0, 0.5))
+
+    def test_weather_is_excused_but_still_counts_as_late(self):
+        add_shipment(self.db, "S1")
+        add_shipment(self.db, "S2", delivered="2025-03-10", reason="WEATHER")
+        add_shipment(self.db, "S3", delivered="2025-03-10", reason="CARRIER")
+        kpi = self.overall()
+        self.assertAlmostEqual(kpi.on_time_rate, 1 / 3)
+        self.assertEqual(kpi.carrier_on_time_rate, 0.5)
+
+    def test_average_days_late(self):
+        add_shipment(self.db, "S1", delivered="2025-03-08")  # 2 days late
+        add_shipment(self.db, "S2", delivered=None)  # 4 days late on the report date
+        add_shipment(self.db, "S3")
+        self.assertEqual(self.overall("2025-03-10").average_days_late, 3)
+
+    def test_no_late_shipments(self):
+        add_shipment(self.db, "S1")
+        self.assertIsNone(self.overall().average_days_late)
+
+
 if __name__ == "__main__":
     unittest.main()
