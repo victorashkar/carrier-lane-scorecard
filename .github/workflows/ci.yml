@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -W error::ResourceWarning -m unittest -v
+      - name: Command line walk-through
+        run: |
+          python -m lanescore generate
+          python -m lanescore load
+          python -m lanescore kpi --by carrier
+          python -m lanescore compare --lane CHI-DAL
+          python -m lanescore audit
+          python -m lanescore routes
+          python -m lanescore report
+      - name: Benchmark
+        run: python benchmark.py
