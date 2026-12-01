@@ -1,14 +1,15 @@
 """On-time delivery by carrier, lane or month."""
 from flask import Blueprint, render_template, request
 
+from ..control_chart import RUN_LENGTH, carrier_months
 from ..kpi import GROUPS, LOST_AFTER_DAYS, latest_date, on_time
 from ..report import percent
 from ..tariffs import TariffBook
 from ..transit import transit_records
 from ..workdays import calendar_from
-from .charts import rate_ranges, stacked_bars
+from .charts import control_chart, rate_ranges, stacked_bars
 from .export import csv_download
-from .inputs import iso_date, one_of, whole_number
+from .inputs import InputError, iso_date, one_of, whole_number
 from .store import open_data
 
 pages = Blueprint("kpi", __name__, url_prefix="/kpi")
@@ -51,6 +52,22 @@ def transit():
         [(r.carrier_id, r.kept, r.due - r.kept) for r in records], str)
     return render_template("transit.html", as_of=as_of, records=records, promised=promised,
                            chart=chart)
+
+
+@pages.get("/months")
+def months():
+    with open_data() as connection:
+        as_of = iso_date(request.args, "as_of", "Report date", latest_date(connection))
+        carriers = [row["carrier_id"] for row in connection.execute(
+            "SELECT carrier_id FROM carriers ORDER BY carrier_id")]
+        if not carriers:
+            raise InputError("carriers.csv holds no carriers")
+        carrier = one_of(request.args, "carrier", "Carrier", carriers, carriers[0])
+        average, judged = carrier_months(connection, carrier, as_of)
+    chart = control_chart(f"Monthly late rate of {carrier}", average, [
+        (m.name, m.late_rate, m.low, m.high, m.signal) for m in judged]) if judged else None
+    return render_template("months.html", as_of=as_of, carriers=carriers, carrier=carrier,
+                           average=average, months=judged, chart=chart, run_length=RUN_LENGTH)
 
 
 @pages.get("/export.csv")

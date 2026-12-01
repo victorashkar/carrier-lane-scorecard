@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% block title %}Late rate by month{% endblock %}
+{% block main %}
+<form>
+  <label>Carrier <select name="carrier">{% for name in carriers %}<option{% if name == carrier %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Report date <input type="date" name="as_of" value="{{ as_of or '' }}"></label>
+  <button>Show</button>
+</form>
+{% if chart %}
+<section>
+  <h2>{{ carrier }}: {{ average|percent }} late on average</h2>
+  {{ chart }}
+  <p class="soft">The dashed lines are the limits within which a month normally stays if nothing has changed: the average plus or minus
+    three standard errors. Months with few shipments have wider limits. A month outside them, or {{ run_length }} months in a row on one
+    side of the average, is worth a question to the carrier. Other ups and downs are not.</p>
+  <table>
+    <thead><tr><th>Promised month</th><th class="num">Due</th><th class="num">Late</th><th class="num">Late rate</th><th class="num">Limits</th><th>Signal</th></tr></thead>
+    <tbody>{% for m in months %}
+      <tr><td>{{ m.name }}</td><td class="num">{{ m.due }}</td><td class="num">{{ m.late }}</td><td class="num">{{ m.late_rate|percent }}</td>
+        <td class="num">{{ m.low|percent }} to {{ m.high|percent }}</td><td>{{ m.signal }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<p>No shipments of {{ carrier }} are due by {{ as_of or "any date" }}.</p>
+{% endif %}
+{% endblock %}

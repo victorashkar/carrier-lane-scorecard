@@ -42,6 +42,13 @@ class KpiPageTests(WebCase):
         self.assertIn("Report date", self.page("/kpi/transit", status=400, as_of="x"))
         self.assertIn("No quoted arrival has passed", self.page("/kpi/transit", as_of="2020-01-01"))
 
+    def test_months_page_for_each_carrier(self):
+        for carrier in ("C1", "C8"):
+            self.assertIn(f"Monthly late rate of {carrier}",
+                          self.page("/kpi/months", carrier=carrier))
+        self.assertIn("Carrier: &#39;C99&#39;", self.page("/kpi/months", status=400, carrier="C99"))
+        self.assertIn("No shipments of C1 are due", self.page("/kpi/months", as_of="2020-01-01"))
+
     def test_date_before_the_first_shipment(self):
         self.assertIn("No shipments were shipped by 2020-01-01",
                       self.page("/kpi/", as_of="2020-01-01"))

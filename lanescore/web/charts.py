@@ -174,3 +174,36 @@ def route_map(label, depot, routes, describe):
     parts.append(titled("terminal", f'<rect x="{x - 7:.1f}" y="{y - 7:.1f}" width="14" '
                                     f'height="14" fill="{INK}"/>'))
     return svg(size, size, label, parts)
+
+
+def control_chart(label, average, points):
+    """Monthly rates with their limits. `points` are (name, rate, low, high, signal)."""
+    left, right, top, bottom, height = 60, WIDTH - 70, 30, 220, 250
+    highest = max(max(rate, high) for _, rate, _, high, _ in points) or 1
+
+    def y(rate):
+        return bottom - rate / highest * (bottom - top)
+
+    step = (right - left) / len(points)
+    parts = legend([("ordinary month", BLUE), ("outside the limits or in a run", ORANGE)])
+    for share in (0, 0.5, 1):
+        parts.append(line(left, y(share * highest), right, y(share * highest)))
+        parts.append(text(left - 8, y(share * highest) + 4, f"{share * highest:.0%}", "end", SOFT))
+    parts.append(line(left, y(average), right, y(average), INK))
+    parts.append(text(right + 6, y(average) + 4, "average", colour=SOFT))
+    previous = None
+    for index, (name, rate, low, high, signal) in enumerate(points):
+        start, middle = left + step * index, left + step * (index + 0.5)
+        for limit in (low, high):  # the limits change with the size of the month
+            parts.append(line(start, y(limit), start + step, y(limit), SOFT, 1, "4 3"))
+        if previous:
+            parts.append(line(*previous, middle, y(rate), BLUE, 2))
+        previous = middle, y(rate)
+    for index, (name, rate, low, high, signal) in enumerate(points):
+        middle = left + step * (index + 0.5)
+        colour, shape = (ORANGE, 7) if signal else (BLUE, 5)
+        parts.append(titled(
+            f"{name}: {rate:.1%} late, limits {low:.1%} to {high:.1%}. {signal}",
+            f'<circle cx="{middle:.1f}" cy="{y(rate):.1f}" r="{shape}" fill="{colour}"/>'))
+        parts.append(text(middle, bottom + 18, name[2:], "middle", SOFT))
+    return svg(WIDTH, height, label, parts)
