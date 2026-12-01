@@ -7,6 +7,7 @@ does, to measure how close the analysis gets.
 import csv
 import random
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from .money import format_usd
@@ -34,6 +35,7 @@ CARRIERS = [
     ("C8", "Anchor Regional", 1.03, 0.14, "18.25", 10),
 ]
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
+INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
 
 def write_csv(path, header, rows):
@@ -183,6 +185,68 @@ def dirty_rows(rng, rows):
     return broken
 
 
+def make_invoices(rng, folder):
+    """One invoice per delivered shipment; about 5 % of them carry an error.
+
+    Prices come from a separate straight calculation here rather than from
+    rating.quote(), so the audit is checked against a second implementation.
+    """
+    with (folder / "rates.csv").open(newline="", encoding="utf-8") as handle:
+        rates = {}
+        for r in csv.DictReader(handle):
+            key = (r["carrier_id"], r["origin"], r["dest"], r["valid_from"])
+            rates.setdefault(key, []).append(r)
+    with (folder / "accessorials.csv").open(newline="", encoding="utf-8") as handle:
+        fees = {(r["carrier_id"], r["code"]): Decimal(r["charge_usd"])
+                for r in csv.DictReader(handle)}
+    carriers = {c[0]: (Decimal(c[4]), c[5]) for c in CARRIERS}
+    with (folder / "shipments.csv").open(newline="", encoding="utf-8") as handle:
+        shipments = [r for r in csv.DictReader(handle) if r["delivered_date"]]
+
+    rows, truth, seen = [], [], set()
+    for s in shipments:
+        if s["shipment_id"].startswith("BAD") or s["shipment_id"] in seen:
+            continue
+        seen.add(s["shipment_id"])
+        fuel, density = carriers[s["carrier_id"]]
+        period = "2025-01-01" if s["ship_date"] < "2025-07-01" else "2025-07-01"
+        breaks = rates[s["carrier_id"], s["origin"], s["dest"], period]
+        weight = max(int(s["weight_lb"]), int(s["volume_ft3"]) * density)
+        options = [_round(Decimal(max(weight, int(b["min_weight_lb"])))
+                          * Decimal(b["rate_per_cwt_usd"]) / 100) for b in breaks]
+        base = max(min(options), Decimal(breaks[0]["min_charge_usd"]))
+        extras = sum((fees[s["carrier_id"], c] for c in s["accessorials"].split(";") if c),
+                     Decimal(0))
+        total = base + _round(base * fuel / 100) + extras
+
+        error = rng.choice(INVOICE_ERRORS) if rng.random() < 0.05 else ""
+        billed = total
+        if error == "FUEL":  # surcharge billed two points too high
+            billed = base + _round(base * (fuel + 2) / 100) + extras
+        elif error == "FIRST_BREAK":  # weight discount forgotten
+            first = max(options[0], Decimal(breaks[0]["min_charge_usd"]))
+            billed = first + _round(first * fuel / 100) + extras
+        elif error == "EXTRA_FEE":
+            billed = total + fees[s["carrier_id"], "LIFTGATE"]
+        elif error == "TYPO":  # billed $10 too little
+            billed = total - 10
+        invoice_id = f"I{len(rows) + 1:06d}"
+        rows.append((invoice_id, s["shipment_id"], s["carrier_id"], billed))
+        if billed != total:
+            truth.append((invoice_id, error, billed - total))
+        if error == "DUPLICATE":
+            invoice_id = f"I{len(rows) + 1:06d}"
+            rows.append((invoice_id, s["shipment_id"], s["carrier_id"], billed))
+            truth.append((invoice_id, error, billed))
+    write_csv(folder / "invoices.csv",
+              ["invoice_id", "shipment_id", "carrier_id", "billed_usd"], rows)
+    write_csv(folder / "truth_invoices.csv", ["invoice_id", "error", "difference_usd"], truth)
+
+
+def _round(amount):
+    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def generate(folder, shipments=12000, seed=7):
     """Write a full data set. The same seed always gives the same files."""
     folder = Path(folder)
@@ -192,3 +256,4 @@ def generate(folder, shipments=12000, seed=7):
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
     make_shipments(rng, lanes, folder, shipments)
+    make_invoices(rng, folder)

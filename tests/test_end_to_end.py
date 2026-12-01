@@ -1,11 +1,14 @@
+import csv
 import tempfile
 import unittest
 from pathlib import Path
 
 from lanescore import db
+from lanescore.audit import audit_invoices
 from lanescore.compare import compare_all
 from lanescore.generate import DESTS, ORIGINS, generate
-from lanescore.load import FILES, load_file
+from lanescore.load import load_directory
+from lanescore.money import to_cents
 from lanescore.reliability import LateRates
 from lanescore.tariffs import TariffBook
 from lanescore.workdays import calendar_from
@@ -20,9 +23,10 @@ class GeneratedDataTests(unittest.TestCase):
         folder = Path(cls.temp.name)
         generate(folder, shipments=2000)
         cls.db = db.create()
-        for name in FILES:
-            if name != "invoices.csv":
-                load_file(cls.db, folder / name)
+        load_directory(cls.db, folder)
+        with (folder / "truth_invoices.csv").open(newline="") as handle:
+            cls.planted = {r["invoice_id"]: to_cents(r["difference_usd"])
+                           for r in csv.DictReader(handle)}
 
     @classmethod
     def tearDownClass(cls):
@@ -52,6 +56,12 @@ class GeneratedDataTests(unittest.TestCase):
         self.assertLess(early, 2000)
         self.assertEqual(early, self.db.execute(
             "SELECT COUNT(*) FROM shipments WHERE ship_date <= '2025-03-31'").fetchone()[0])
+
+    def test_audit_agrees_with_the_generator_to_the_cent(self):
+        findings = audit_invoices(self.db, TariffBook(self.db), tolerance_cents=0)
+        found = {f.invoice_id: f.difference_cents for f in findings}
+        self.assertEqual(found, self.planted)
+        self.assertGreater(len(found), 20)
 
 
 if __name__ == "__main__":
