@@ -1,0 +1,67 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from lanescore import db
+from lanescore.load import load_file
+
+CARRIERS = "carrier_id,name,fuel_pct,min_density_lb_ft3\nC1,Carrier One,18.5,10\n"
+HEADER = (
+    "shipment_id,carrier_id,origin,dest,ship_date,promised_date,delivered_date,"
+    "weight_lb,volume_ft3,pieces_ordered,pieces_delivered,accessorials,exception_code\n"
+)
+GOOD = "S1,C1,CHI,DAL,2025-03-03,2025-03-06,2025-03-05,500,20,4,4,,\n"
+
+
+class LoadTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.db = db.create()
+        self.addCleanup(self.db.close)
+        self.load("carriers.csv", CARRIERS)
+
+    def load(self, name, text):
+        path = self.folder / name
+        path.write_text(text, encoding="utf-8")
+        return load_file(self.db, path)
+
+    def test_percentage_becomes_basis_points(self):
+        self.assertEqual(self.db.execute("SELECT fuel_bp FROM carriers").fetchone()[0], 1850)
+
+    def test_good_row_is_loaded(self):
+        self.assertEqual(self.load("shipments.csv", HEADER + GOOD), (1, []))
+
+    def test_blank_delivery_is_null(self):
+        row = GOOD.replace("2025-03-05", "").replace(",4,4,", ",4,,")
+        self.load("shipments.csv", HEADER + row)
+        stored = self.db.execute("SELECT * FROM shipments").fetchone()
+        self.assertIsNone(stored["delivered_date"])
+        self.assertIsNone(stored["pieces_delivered"])
+
+    def test_each_kind_of_bad_row_is_rejected_with_its_line(self):
+        bad = {
+            "duplicate id": GOOD,
+            "unknown carrier": GOOD.replace("S1,C1", "S2,C9"),
+            "negative weight": GOOD.replace("S1", "S3").replace(",500,", ",-500,"),
+            "text weight": GOOD.replace("S1", "S4").replace(",500,", ",heavy,"),
+            "impossible date": GOOD.replace("S1", "S5").replace("2025-03-03", "2025-02-30"),
+            "delivered before shipped": GOOD.replace("S1", "S6").replace("2025-03-05", "2025-03-01"),
+            "short row": "S7,C1,CHI\n",
+        }
+        for label, row in bad.items():
+            with self.subTest(label):
+                self.db.execute("DELETE FROM shipments")
+                loaded, rejects = self.load("shipments.csv", HEADER + GOOD + row)
+                self.assertEqual(loaded, 1)
+                self.assertEqual([r.line for r in rejects], [3])
+                self.assertTrue(rejects[0].reason)
+
+    def test_missing_column_stops_the_load(self):
+        with self.assertRaisesRegex(ValueError, "weight_lb"):
+            self.load("shipments.csv", HEADER.replace("weight_lb,", "") + GOOD)
+
+
+if __name__ == "__main__":
+    unittest.main()
