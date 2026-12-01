@@ -243,6 +243,13 @@ def make_invoices(rng, folder):
     write_csv(folder / "truth_invoices.csv", ["invoice_id", "error", "difference_usd"], truth)
 
 
+def make_stops(rng, folder, count=40):
+    """One day of local deliveries around a terminal at (0, 0)."""
+    write_csv(folder / "stops.csv", ["stop_id", "x_km", "y_km", "weight_lb", "service_min"], [
+        (f"T{n:02d}", round(rng.uniform(-40, 40), 1), round(rng.uniform(-40, 40), 1),
+         rng.randint(100, 3000), rng.randint(10, 30)) for n in range(1, count + 1)])
+
+
 def _round(amount):
     return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -257,3 +264,4 @@ def generate(folder, shipments=12000, seed=7):
     make_rates(lanes, folder)
     make_shipments(rng, lanes, folder, shipments)
     make_invoices(rng, folder)
+    make_stops(rng, folder)

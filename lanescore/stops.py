@@ -5,8 +5,9 @@ Start with one truck per stop. Joining two routes end to end saves the distance
 so joins are tried from the largest saving down, and kept only if the combined
 route still fits the truck's weight limit and the driver's working time.
 """
+import csv
 from dataclasses import dataclass
-from math import hypot
+from math import hypot, isfinite
 
 TERMINAL = (0.0, 0.0)
 
@@ -106,3 +107,25 @@ def plan(stops, truck=Truck()):
 
 def total_km(routes):
     return sum(route_km(route) for route in routes)
+
+
+def read_stops(path):
+    """Stops from a CSV; a bad row stops the plan, because skipping one loses a delivery."""
+    stops, seen = [], set()
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            try:
+                stop = Stop(row["stop_id"], float(row["x_km"]), float(row["y_km"]),
+                            int(row["weight_lb"]), int(row["service_min"]))
+                if not (isfinite(stop.x_km) and isfinite(stop.y_km)):
+                    raise ValueError("position is not a number")
+                if stop.weight_lb <= 0 or stop.service_min < 0:
+                    raise ValueError("weight must be positive and service time not negative")
+                if stop.stop_id in seen:
+                    raise ValueError(f"stop {stop.stop_id} appears twice")
+            except (ValueError, TypeError) as error:
+                raise ValueError(f"{path} line {reader.line_num}: {error}") from None
+            seen.add(stop.stop_id)
+            stops.append(stop)
+    return stops

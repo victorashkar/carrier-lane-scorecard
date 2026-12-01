@@ -1,8 +1,10 @@
 import random
+import tempfile
 import unittest
+from pathlib import Path
 
 from lanescore.stops import (
-    Stop, Truck, fits, plan, route_km, route_minutes, savings_routes, total_km, two_opt,
+    Stop, Truck, fits, plan, read_stops, route_km, route_minutes, savings_routes, total_km, two_opt,
 )
 
 
@@ -56,6 +58,22 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(visited, sorted(s.stop_id for s in stops))
             self.assertTrue(all(fits(route, truck) for route in routes))
             self.assertLessEqual(total_km(routes), total_km(savings_routes(stops, truck)) + 1e-9)
+
+
+class ReadStopsTests(unittest.TestCase):
+    def read(self, *rows):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "stops.csv"
+            path.write_text("\n".join(("stop_id,x_km,y_km,weight_lb,service_min",) + rows))
+            return read_stops(path)
+
+    def test_reads_rows(self):
+        self.assertEqual(self.read("A,1.5,-2,300,10"), [Stop("A", 1.5, -2.0, 300, 10)])
+
+    def test_bad_rows_name_the_line(self):
+        for bad in ("A,1,1,10,5", "B,nan,1,10,5", "B,1,1,0,5", "B,1,1,10,-5", "B,1,1"):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, "line 3"):
+                self.read("A,1,1,10,5", bad)
 
 
 if __name__ == "__main__":
