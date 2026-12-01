@@ -1,0 +1,139 @@
+# How it works
+
+Plain explanations of every part, with the reason for each choice and the file it
+is in. [WORKED_EXAMPLE.md](WORKED_EXAMPLE.md) has the same steps with numbers. The
+sample data is synthetic.
+
+## The words
+
+- **Lane**: an origin and a destination, such as CHI-DAL.
+- **Tariff**: a carrier's price list for a lane and a range of dates.
+- **Less-than-truckload (LTL)**: several shippers share a truck, so each pays by weight.
+- **cwt**: 100 pounds. Rates are quoted per cwt and fall at each **weight break**.
+- **Accessorial**: an extra service with a fixed fee, such as a liftgate.
+- **Promised date**: what the customer was told. **Transit time**: what the carrier offered.
+- **OTIF**: on time in full.
+
+## Loading (`load.py`, `workspace.py`)
+
+Each CSV row is either stored or rejected with a reason: a wrong date, an unknown
+carrier, a negative weight. One bad row does not stop the rest, because a year of
+data always has some. A missing column does stop it, since then every row would be
+wrong. New files are read in a temporary folder first and replace the old ones only
+if that worked. Money is stored as whole cents; computers cannot hold 0.10 exactly as
+a decimal fraction.
+
+## Pricing one shipment (`rating.py`, `tariffs.py`, `quote_steps.py`)
+
+1. Billable weight is the larger of the real weight and volume x minimum density.
+   Light, bulky freight fills the truck, so it pays as if it were denser.
+2. The weight is priced at every break. A 480 lb shipment may be cheaper declared as
+   500 lb at the next rate (**deficit weight**), and the carrier allows it.
+3. The result is at least the minimum charge.
+4. Fuel surcharge is a percentage of that. Fixed fees come last.
+
+The tariff used is the one valid on the ship date, not today's.
+
+## On-time figures (`kpi.py`, `transit.py`, `control_chart.py`)
+
+A shipment is judged once its promised date has passed. Before that it is open, even
+if it already arrived: early arrivals are known at once but late ones are not, so
+counting them would make the newest month look too good.
+
+There is more than one fair question, so there is more than one figure:
+
+| figure | question | use it when |
+|---|---|---|
+| on time | did the customer get it by the promised date? | reporting service to customers |
+| in window | and not too early? | the receiver refuses or fines early freight |
+| OTIF | and every piece? | the customer measures you that way |
+| excl. excused | leaving out weather and consignee delays | judging what the carrier controls |
+| kept its quote | did the carrier keep its own transit time? | talking to the carrier |
+
+The last two differ from the first for a reason. A carrier quoting five days for a
+four-day promise misses it every time while doing what it said. The shipper caused that.
+
+A shipment still missing 30 days after its promised date is presumed lost. It stays
+late, but one lost shipment would otherwise add hundreds of days to the average delay.
+
+The **95 % range** (Wilson) shows how far a percentage from a few shipments can be
+from the true rate. The **control chart** compares each month with
+average +/- 3 x sqrt(average x (1 - average) / shipments). Months inside are ordinary
+variation. Months outside, or eight in a row on one side, deserve a question. It
+assumes that shipments are late independently of each other; a storm that delays
+fifty at once breaks that, and the chart then signals more than it should.
+
+## Choosing a carrier (`compare.py`, `reliability.py`, `sensitivity.py`, `explain.py`)
+
+Average past invoices cannot be compared, because one carrier may have had the heavy
+shipments. So every carrier prices the same basket of past shipments on the lane.
+Carriers that cannot price 80 % of them, or whose quoted transit misses more than 5 %
+of the promises, are left out and the reason is shown.
+
+    risk cost = average freight + late rate x cost of one late delivery
+
+**Cost of a late delivery.** Two forms, which can be added. A flat amount is right
+when the harm happens once: a fine, a missed appointment. An amount per day is right
+when the harm grows: a line that stands still, rent for a crane. The number is the
+user's to give; the break-even shown on each lane tells how exact it must be.
+
+**Late rate.** A carrier with 0 late of 3 is not perfect. Two ways to allow for that:
+
+- *Blended* mixes the lane's record with the carrier's record everywhere, as if 10
+  more shipments had been seen. It is the default because it picked better in the
+  benchmark at every size tested.
+- *Cautious* uses the top of the 95 % range. It asks the carrier to prove itself. In
+  the benchmark it picked worse, because it avoids good carriers with short records.
+  It fits only when one late delivery is a disaster.
+
+**Break-even.** Risk cost is a straight line in the late cost: freight is where it
+starts, the late rate is how steep it is. The cheapest carrier wins at zero and more
+punctual ones take over at the crossings.
+
+## Invoice audit (`audit.py`, `billing_error.py`)
+
+Each bill is priced again from the tariff. Differences up to a tolerance are accepted,
+since chasing cents costs more than it returns. Duplicates, bills from the wrong
+carrier and bills for unknown shipments are not owed at all. A bill without a tariff
+cannot be checked and is listed apart from the amounts to claim.
+
+To name a likely cause, the program makes each known mistake on purpose: forget the
+weight break, use last period's tariff, use another fuel rate, add a fee. If one gives
+the billed amount to the cent, that is the likely cause. Two mistakes can give the
+same amount, so it is a question to ask and not a proof.
+
+## Scorecard (`scorecard.py`)
+
+Four measures become 0 to 100 points between a floor and a target, then a weighted
+average. Floors, targets and weights are judgements, so they are shown and the weights
+can be changed. A score suits a review with a carrier. It does not choose carriers:
+adding points for price and punctuality hides what a late delivery costs, which the
+risk cost states in money.
+
+## Delivery stops (`stops.py`, `exact_stops.py`)
+
+Every stop starts with its own truck. Joining two routes end to end saves the way back
+and out again, minus the way between them (**Clarke-Wright savings**). Joins are made
+from the largest saving down while weight and shift allow it. Then **2-opt** reverses
+stretches of a route if that makes it shorter, which removes crossings.
+
+| method | quality | use it when |
+|---|---|---|
+| nearest stop | 16 % above the shortest in the benchmark | only to compare with |
+| savings + 2-opt | 0.7 % above on average, 11 % at worst | any number of stops; used here |
+| exact | shortest | up to 10 stops; used to check the other two |
+
+## The web pages (`web/`)
+
+Each page reads its inputs from the address, computes, and fills a template, so a
+result can be bookmarked. `inputs.py` turns text into values or says which field is
+wrong. Charts are drawn on the server as SVG and need no JavaScript; hover over a mark
+for its numbers. Nothing is stored between requests except the files in the data folder.
+
+## How the results are checked
+
+- Hand-computed cases, including the whole worked example.
+- A second implementation: the generator prices invoices with its own code, and the
+  audit must agree to the cent. The exact stop planner checks the fast one.
+- Known truth: the generator records the true late probabilities and planted errors,
+  which the analysis never reads. `benchmark.py` compares the results with them.
