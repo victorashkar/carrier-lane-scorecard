@@ -44,6 +44,15 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.workspace.row_counts()["shipments"], 500)
         self.assertEqual(list(self.workspace.folder.glob("new-*")), [])
 
+    def test_stops_are_checked_when_they_are_uploaded(self):
+        self.workspace.load_sample(100, 7)
+        before = self.workspace.stops.read_bytes()
+        header = b"\xef\xbb\xbfstop_id,x_km,y_km,weight_lb,service_min\n"
+        with self.assertRaisesRegex(ValueError, "^stops.csv line 2: weight must be positive"):
+            self.workspace.load_uploads({"stops.csv": header + b"A,1,1,-5,10\n"})
+        self.assertEqual(self.workspace.stops.read_bytes(), before)
+        self.workspace.load_uploads({"stops.csv": header + b"A,1,1,5,10\n"})
+
     def test_first_upload_must_be_complete(self):
         with self.assertRaisesRegex(ValueError, "carriers.csv is missing"):
             self.workspace.load_uploads({"holidays.csv": b"day\n"})

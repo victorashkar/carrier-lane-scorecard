@@ -11,6 +11,7 @@ from pathlib import Path
 from . import db
 from .generate import generate, write_csv
 from .load import FILES, Reject, load_directory
+from .stops import read_stops
 
 DATABASE = "freight.db"
 REJECTS = "rejects.csv"
@@ -60,6 +61,8 @@ class Workspace:
                     (staging / name).write_bytes(uploads[name])
                 elif (self.folder / name).exists():
                     shutil.copy(self.folder / name, staging / name)
+            if STOPS in uploads:
+                read_stops(staging / STOPS)  # raises for a file the planner cannot use
             self._install(staging)
 
     def rebuild(self):

@@ -8,6 +8,7 @@ route still fits the truck's weight limit and the driver's working time.
 import csv
 from dataclasses import dataclass
 from math import hypot, isfinite
+from pathlib import Path
 
 TERMINAL = (0.0, 0.0)
 
@@ -142,12 +143,13 @@ def total_km(routes):
 def read_stops(path):
     """Stops from a CSV; a bad row stops the plan, because skipping one loses a delivery."""
     stops, seen = [], set()
-    with open(path, newline="", encoding="utf-8") as handle:
+    name = Path(path).name
+    with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         missing = {"stop_id", "x_km", "y_km", "weight_lb", "service_min"}
         missing -= set(reader.fieldnames or [])
         if missing:
-            raise ValueError(f"{path} has no column {', '.join(sorted(missing))}")
+            raise ValueError(f"{name} has no column {', '.join(sorted(missing))}")
         for row in reader:
             try:
                 stop = Stop(row["stop_id"], float(row["x_km"]), float(row["y_km"]),
@@ -159,7 +161,7 @@ def read_stops(path):
                 if stop.stop_id in seen:
                     raise ValueError(f"stop {stop.stop_id} appears twice")
             except (ValueError, TypeError) as error:
-                raise ValueError(f"{path} line {reader.line_num}: {error}") from None
+                raise ValueError(f"{name} line {reader.line_num}: {error}") from None
             seen.add(stop.stop_id)
             stops.append(stop)
     return stops
