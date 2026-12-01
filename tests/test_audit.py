@@ -1,0 +1,67 @@
+import unittest
+
+from lanescore.audit import audit_invoices, summarise
+from lanescore.tariffs import TariffBook
+from tests.helpers import add_rate, add_shipment, make_db
+
+
+class AuditTests(unittest.TestCase):
+    """S1 should cost $220.00: 10 cwt at $20.00 plus 10 % fuel."""
+
+    def setUp(self):
+        self.db = make_db()
+        self.addCleanup(self.db.close)
+        add_rate(self.db, "C1", 2000)
+        add_shipment(self.db, "S1")
+
+    def bill(self, invoice_id, cents, shipment="S1", carrier="C1"):
+        self.db.execute("INSERT INTO invoices VALUES (?, ?, ?, ?)",
+                        (invoice_id, shipment, carrier, cents))
+
+    def audit(self):
+        return [(f.invoice_id, f.kind, f.difference_cents)
+                for f in audit_invoices(self.db, TariffBook(self.db))]
+
+    def test_correct_invoice_passes(self):
+        self.bill("I1", 22000)
+        self.assertEqual(self.audit(), [])
+
+    def test_tolerance_edge(self):
+        self.bill("I1", 22100)
+        self.assertEqual(self.audit(), [])
+        self.db.execute("UPDATE invoices SET billed_cents = 22101")
+        self.assertEqual(self.audit(), [("I1", "OVERCHARGE", 101)])
+
+    def test_undercharge(self):
+        self.bill("I1", 20000)
+        self.assertEqual(self.audit(), [("I1", "UNDERCHARGE", -2000)])
+
+    def test_second_invoice_for_a_shipment_is_a_duplicate(self):
+        self.bill("I1", 22000)
+        self.bill("I2", 22000)
+        self.assertEqual(self.audit(), [("I2", "DUPLICATE", 22000)])
+
+    def test_unknown_shipment(self):
+        self.bill("I1", 5000, shipment="S9")
+        self.assertEqual(self.audit(), [("I1", "NO_SHIPMENT", 5000)])
+
+    def test_other_carriers_invoice_does_not_block_the_real_one(self):
+        self.bill("I1", 22000, carrier="C2")
+        self.bill("I2", 22000)
+        self.assertEqual(self.audit(), [("I1", "WRONG_CARRIER", 22000)])
+
+    def test_shipment_without_a_tariff(self):
+        add_shipment(self.db, "S2", lane=("CHI", "SEA"))
+        self.bill("I1", 5000, shipment="S2")
+        self.assertEqual(self.audit(), [("I1", "NO_TARIFF", 5000)])
+
+    def test_summary_adds_up_by_kind(self):
+        self.bill("I1", 23000)
+        self.bill("I2", 22000)
+        self.bill("I3", 22000)
+        findings = audit_invoices(self.db, TariffBook(self.db))
+        self.assertEqual(summarise(findings), {"DUPLICATE": (2, 44000), "OVERCHARGE": (1, 1000)})
+
+
+if __name__ == "__main__":
+    unittest.main()
