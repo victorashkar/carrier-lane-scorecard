@@ -1,0 +1,58 @@
+-- Money columns are whole cents. Dates are ISO text, which sorts correctly.
+CREATE TABLE carriers (
+    carrier_id   TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    fuel_bp      INTEGER NOT NULL CHECK (fuel_bp >= 0),
+    min_density  INTEGER NOT NULL CHECK (min_density > 0)
+);
+
+CREATE TABLE accessorials (
+    carrier_id   TEXT NOT NULL REFERENCES carriers,
+    code         TEXT NOT NULL,
+    charge_cents INTEGER NOT NULL CHECK (charge_cents >= 0),
+    PRIMARY KEY (carrier_id, code)
+);
+
+-- One row per carrier, lane, start date and weight break.
+CREATE TABLE rates (
+    carrier_id       TEXT NOT NULL REFERENCES carriers,
+    origin           TEXT NOT NULL,
+    dest             TEXT NOT NULL,
+    valid_from       TEXT NOT NULL,
+    valid_to         TEXT NOT NULL,
+    min_weight_lb    INTEGER NOT NULL CHECK (min_weight_lb >= 0),
+    cents_per_cwt    INTEGER NOT NULL CHECK (cents_per_cwt > 0),
+    min_charge_cents INTEGER NOT NULL CHECK (min_charge_cents >= 0),
+    transit_days     INTEGER NOT NULL CHECK (transit_days > 0),
+    CHECK (valid_from <= valid_to),
+    PRIMARY KEY (carrier_id, origin, dest, valid_from, min_weight_lb)
+);
+
+CREATE TABLE holidays (day TEXT PRIMARY KEY);
+
+CREATE TABLE shipments (
+    shipment_id      TEXT PRIMARY KEY,
+    carrier_id       TEXT NOT NULL REFERENCES carriers,
+    origin           TEXT NOT NULL,
+    dest             TEXT NOT NULL,
+    ship_date        TEXT NOT NULL,
+    promised_date    TEXT NOT NULL,
+    delivered_date   TEXT,               -- NULL while in transit
+    weight_lb        INTEGER NOT NULL CHECK (weight_lb > 0),
+    volume_ft3       INTEGER NOT NULL CHECK (volume_ft3 > 0),
+    pieces_ordered   INTEGER NOT NULL CHECK (pieces_ordered > 0),
+    pieces_delivered INTEGER,
+    accessorials     TEXT NOT NULL DEFAULT '',  -- codes joined with ';'
+    exception_code   TEXT NOT NULL DEFAULT '',  -- reason for a delay, if recorded
+    CHECK (promised_date >= ship_date),
+    CHECK (delivered_date IS NULL OR delivered_date >= ship_date)
+);
+
+CREATE INDEX shipments_by_lane ON shipments (origin, dest, carrier_id);
+
+CREATE TABLE invoices (
+    invoice_id   TEXT PRIMARY KEY,
+    shipment_id  TEXT NOT NULL,          -- may name a shipment we never made
+    carrier_id   TEXT NOT NULL REFERENCES carriers,
+    billed_cents INTEGER NOT NULL
+);
