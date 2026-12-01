@@ -1,0 +1,46 @@
+import unittest
+
+from lanescore.reliability import LateRates
+from tests.helpers import add_shipment, make_db
+
+
+class LateRatesTests(unittest.TestCase):
+    def setUp(self):
+        self.db = make_db()
+        self.addCleanup(self.db.close)
+
+    def test_without_blending_it_is_the_observed_rate(self):
+        for n in range(4):
+            add_shipment(self.db, f"S{n}", delivered="2025-03-06" if n else "2025-03-09")
+        rates = LateRates(self.db, "2025-12-31", prior_weight=0)
+        self.assertEqual(rates.late_rate("C1", "CHI", "DAL"), 0.25)
+
+    def test_short_history_is_pulled_towards_the_carrier_rate(self):
+        for n in range(30):
+            add_shipment(self.db, f"A{n}")
+        add_shipment(self.db, "B", delivered="2025-03-09", lane=("CHI", "SEA"))
+        rates = LateRates(self.db, "2025-12-31")
+        estimate = rates.late_rate("C1", "CHI", "SEA")
+        self.assertGreater(estimate, rates.carrier_rate("C1"))
+        self.assertLess(estimate, 0.2)
+
+    def test_unknown_lane_and_unknown_carrier_fall_back(self):
+        add_shipment(self.db, "S1", carrier_id="C1")
+        add_shipment(self.db, "S2", carrier_id="C2", delivered="2025-03-09")
+        rates = LateRates(self.db, "2025-12-31")
+        self.assertAlmostEqual(rates.late_rate("C1", "ATL", "MIA"), rates.carrier_rate("C1"))
+        self.assertEqual(rates.late_rate("C9", "ATL", "MIA"), 0.5)
+
+    def test_later_shipments_are_not_used(self):
+        add_shipment(self.db, "S1")
+        add_shipment(self.db, "S2", shipped="2025-09-01", promised="2025-09-04",
+                     delivered="2025-09-20")
+        rates = LateRates(self.db, "2025-06-30", prior_weight=0)
+        self.assertEqual(rates.history("C1", "CHI", "DAL"), (0, 1))
+
+    def test_no_history_at_all(self):
+        self.assertEqual(LateRates(self.db, "2025-12-31").late_rate("C1", "CHI", "DAL"), 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
