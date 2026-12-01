@@ -8,6 +8,7 @@ import platform
 import random
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 from lanescore import db
@@ -151,6 +152,33 @@ def audit():
     print(f"  precision {correct / found:.1%}, recall {correct / planted:.1%}")
 
 
+# Which planted error each cause phrase means. A typed-in wrong amount leaves a round
+# difference; a duplicate is a kind of finding and has no cause.
+CAUSE_OF_ERROR = {"FUEL": "fuel surcharge", "FIRST_BREAK": "weight break",
+                  "EXTRA_FEE": "not ordered", "TYPO": "round amount"}
+
+
+def billing_causes():
+    """How often the named cause is the error that was really planted."""
+    named, right, total = Counter(), Counter(), Counter()
+    for seed in SEEDS:
+        with tempfile.TemporaryDirectory() as folder:
+            connection, _ = open_data(folder, 4000, seed)
+            with (Path(folder) / "truth_invoices.csv").open(newline="") as handle:
+                truth = {r["invoice_id"]: r["error"] for r in csv.DictReader(handle)}
+        for finding in audit_invoices(connection, TariffBook(connection)):
+            error = truth[finding.invoice_id]
+            if error in CAUSE_OF_ERROR and finding.kind != "DUPLICATE":
+                total[error] += 1
+                named[error] += finding.cause != ""
+                right[error] += CAUSE_OF_ERROR[error] in finding.cause
+        connection.close()
+    print("\nLikely cause of wrong invoices, same data")
+    for error in CAUSE_OF_ERROR:
+        print(f"  {error:<12} {total[error]} flagged, {named[error]} given a cause, "
+              f"{right[error]} of them the planted one")
+
+
 def nearest_neighbour(stops, truck):
     """Baseline: always drive to the closest stop that still fits."""
     remaining, routes = list(stops), []
@@ -202,4 +230,5 @@ if __name__ == "__main__":
     speed()
     late_rates()
     audit()
+    billing_causes()
     routes()
