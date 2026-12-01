@@ -93,3 +93,15 @@ def compare_lane(shipments, book, late_rates, calendar, origin, dest, settings=S
                                   freight + late_rate * settings.late_cost_cents))
     options.sort(key=lambda option: (option.risk_cost_cents, option.carrier_id))
     return LaneComparison(origin, dest, len(shipments), len(basket), tuple(options), excluded)
+
+
+def compare_all(connection, book, late_rates, calendar, settings=Settings(), as_of="9999-12-31"):
+    """Compare every lane that had shipments up to the report date."""
+    by_lane = {}
+    query = "SELECT * FROM shipments WHERE ship_date <= ? ORDER BY shipment_id"
+    for row in connection.execute(query, (as_of,)):
+        by_lane.setdefault((row["origin"], row["dest"]), []).append(row)
+    return [
+        compare_lane(rows, book, late_rates, calendar, origin, dest, settings)
+        for (origin, dest), rows in sorted(by_lane.items())
+    ]

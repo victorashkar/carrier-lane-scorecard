@@ -40,3 +40,9 @@ def parse_date(text):
     if len(text) != 10:
         raise ValueError(f"not a YYYY-MM-DD date: {text!r}")
     return date.fromisoformat(text)
+
+
+def calendar_from(connection):
+    """Build the calendar from the holidays table."""
+    rows = connection.execute("SELECT day FROM holidays")
+    return WorkCalendar(date.fromisoformat(row["day"]) for row in rows)
