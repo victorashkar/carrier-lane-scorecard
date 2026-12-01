@@ -38,7 +38,7 @@ class Kpi:
     due: int
     on_time: int
     open: int
-    in_full: int  # on time with every ordered piece
+    in_full: int  # on time with every ordered piece; an unrecorded count is not in full
     carrier_fault: int  # late shipments that are not excused by weather or consignee
     late_days: int  # total calendar days late over all late shipments
 
@@ -70,7 +70,8 @@ def on_time(connection, group_by, as_of):
                SUM(status <> 'OPEN') AS due,
                SUM(status = 'ON_TIME') AS on_time,
                SUM(status = 'OPEN') AS still_open,
-               SUM(status = 'ON_TIME' AND pieces_delivered >= pieces_ordered) AS in_full,
+               SUM(status = 'ON_TIME'
+                   AND COALESCE(pieces_delivered, 0) >= pieces_ordered) AS in_full,
                SUM(status = 'LATE' AND exception_code NOT IN ('WEATHER', 'CONSIGNEE'))
                    AS carrier_fault,
                SUM(CASE WHEN status = 'LATE' THEN

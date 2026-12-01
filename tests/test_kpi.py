@@ -76,6 +76,12 @@ class ServiceDetailTests(KpiCase):
         add_shipment(self.db, "S1")
         self.assertIsNone(self.overall().average_days_late)
 
+    def test_unrecorded_piece_count_is_not_in_full(self):
+        add_shipment(self.db, "S1")
+        self.db.execute("UPDATE shipments SET pieces_delivered = NULL")
+        kpi = self.overall()
+        self.assertEqual((kpi.on_time_rate, kpi.otif_rate), (1.0, 0.0))
+
 
 if __name__ == "__main__":
     unittest.main()
