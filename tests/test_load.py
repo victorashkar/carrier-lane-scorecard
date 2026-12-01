@@ -62,6 +62,27 @@ class LoadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "weight_lb"):
             self.load("shipments.csv", HEADER.replace("weight_lb,", "") + GOOD)
 
+    def test_reasons_name_the_broken_rule(self):
+        rows = (GOOD + GOOD + GOOD.replace("S1,C1", "S2,C9")
+                + GOOD.replace("S1", "S3").replace(",500,", ",-500,")
+                + GOOD.replace("S1", "S4").replace(",4,4,", ",4,-1,"))
+        _, rejects = self.load("shipments.csv", HEADER + rows)
+        self.assertEqual([r.reason for r in rejects], [
+            "duplicate: a row with the same key was already loaded",
+            "unknown carrier C9",
+            "breaks the rule weight_lb > 0",
+            "breaks the rule pieces_delivered >= 0"])
+
+    def test_excel_byte_order_mark_is_ignored(self):
+        self.assertEqual(self.load("shipments.csv", "\ufeff" + HEADER + GOOD), (1, []))
+
+    def test_missing_and_unreadable_files_are_named(self):
+        with self.assertRaisesRegex(ValueError, "rates.csv is missing"):
+            load_file(self.db, self.folder / "rates.csv")
+        (self.folder / "holidays.csv").write_bytes(b"day\n\xff\xfe\n")
+        with self.assertRaisesRegex(ValueError, "holidays.csv is not UTF-8"):
+            load_file(self.db, self.folder / "holidays.csv")
+
 
 if __name__ == "__main__":
     unittest.main()

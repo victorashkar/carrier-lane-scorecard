@@ -41,7 +41,7 @@ CREATE TABLE shipments (
     weight_lb        INTEGER NOT NULL CHECK (weight_lb > 0),
     volume_ft3       INTEGER NOT NULL CHECK (volume_ft3 > 0),
     pieces_ordered   INTEGER NOT NULL CHECK (pieces_ordered > 0),
-    pieces_delivered INTEGER,
+    pieces_delivered INTEGER CHECK (pieces_delivered >= 0),
     accessorials     TEXT NOT NULL DEFAULT '',  -- codes joined with ';'
     exception_code   TEXT NOT NULL DEFAULT '',  -- reason for a delay, if recorded
     CHECK (promised_date >= ship_date),

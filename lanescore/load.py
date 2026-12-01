@@ -97,25 +97,48 @@ def _parse(row, columns):
     return values
 
 
+def _explain(error, values):
+    """Say in the user's words which database rule a row broke."""
+    text = str(error)
+    if text.startswith("FOREIGN KEY"):
+        return f"unknown carrier {values['carrier_id']}"
+    if text.startswith("UNIQUE"):
+        return "duplicate: a row with the same key was already loaded"
+    if text.startswith("CHECK"):
+        rule = text.partition(": ")[2]
+        return f"breaks the rule {rule}"
+    return text
+
+
 def load_file(connection, path):
-    """Load one CSV. Returns (rows loaded, [Reject])."""
+    """Load one CSV. Returns (rows loaded, [Reject]).
+
+    utf-8-sig also reads files saved by Excel, which start with a byte order mark.
+    """
     path = Path(path)
+    if not path.exists():
+        raise ValueError(f"{path.name} is missing")
     table, columns = FILES[path.name]
     names = ", ".join(column for column, _ in columns.values())
     marks = ", ".join("?" for _ in columns)
     sql = f"INSERT INTO {table} ({names}) VALUES ({marks})"
     loaded, rejects = 0, []
-    with path.open(newline="", encoding="utf-8") as handle:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
-        missing = set(columns) - set(reader.fieldnames or [])
-        if missing:
-            raise ValueError(f"{path.name} has no column {', '.join(sorted(missing))}")
-        for row in reader:
-            try:
-                connection.execute(sql, _parse(row, columns))
-                loaded += 1
-            except (ValueError, sqlite3.IntegrityError) as error:
-                rejects.append(Reject(path.name, reader.line_num, str(error)))
+        try:
+            missing = set(columns) - set(reader.fieldnames or [])
+            if missing:
+                raise ValueError(f"{path.name} has no column {', '.join(sorted(missing))}")
+            for row in reader:
+                try:
+                    connection.execute(sql, _parse(row, columns))
+                    loaded += 1
+                except sqlite3.IntegrityError as error:
+                    rejects.append(Reject(path.name, reader.line_num, _explain(error, row)))
+                except ValueError as error:
+                    rejects.append(Reject(path.name, reader.line_num, str(error)))
+        except UnicodeDecodeError:
+            raise ValueError(f"{path.name} is not UTF-8 text; save it as CSV UTF-8") from None
     return loaded, rejects
 
 
