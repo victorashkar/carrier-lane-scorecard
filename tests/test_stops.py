@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from lanescore.stops import (
-    Stop, Truck, fits, plan, read_stops, route_km, route_minutes, savings_routes, total_km, two_opt,
+    Stop, Truck, fits, nearest_stop_routes, plan, read_stops, route_km, route_minutes,
+    savings_routes, total_km, two_opt,
 )
 
 
@@ -45,6 +46,11 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "BIG"):
             plan([Stop("BIG", 1, 1, 99999, 10)])
 
+    def test_stop_too_far_for_one_shift_is_reported_with_its_time(self):
+        # 90 km out and back at 45 km/h is 240 minutes, plus 30 at the stop.
+        with self.assertRaisesRegex(ValueError, "stop FAR needs 270 minutes"):
+            plan([Stop("FAR", 90, 0, 1, 30)], Truck(shift_min=269))
+
     def test_no_stops(self):
         self.assertEqual(plan([]), [])
 
@@ -74,6 +80,22 @@ class ReadStopsTests(unittest.TestCase):
         for bad in ("A,1,1,10,5", "B,nan,1,10,5", "B,1,1,0,5", "B,1,1,10,-5", "B,1,1"):
             with self.subTest(bad), self.assertRaisesRegex(ValueError, "line 3"):
                 self.read("A,1,1,10,5", bad)
+
+
+class NearestStopTests(unittest.TestCase):
+    def test_takes_the_closest_next_stop(self):
+        # On a line at 1, -2 and 5 km: 1, then -2 (3 away, not 5), then 5.
+        stops = [Stop("far", 5, 0, 100, 0), Stop("left", -2, 0, 100, 0),
+                 Stop("near", 1, 0, 100, 0)]
+        routes = nearest_stop_routes(stops, Truck())
+        self.assertEqual([[s.stop_id for s in r] for r in routes], [["near", "left", "far"]])
+        self.assertEqual(total_km(routes), 1 + 3 + 7 + 5)
+
+    def test_weight_limit_opens_a_new_route_and_impossible_stop_is_refused(self):
+        stops = [Stop("a", 1, 0, 60, 0), Stop("b", 2, 0, 60, 0)]
+        self.assertEqual(len(nearest_stop_routes(stops, Truck(capacity_lb=100))), 2)
+        with self.assertRaisesRegex(ValueError, "stop a weighs 60 lb"):
+            nearest_stop_routes(stops, Truck(capacity_lb=50))
 
 
 if __name__ == "__main__":

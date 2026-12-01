@@ -18,7 +18,7 @@ from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
 from lanescore.load import load_directory
 from lanescore.reliability import LateRates
-from lanescore.stops import Stop, Truck, distance, fits, plan, position, total_km
+from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
 from lanescore.tariffs import TariffBook
 from lanescore.workdays import calendar_from
 
@@ -179,23 +179,6 @@ def billing_causes():
               f"{right[error]} of them the planted one")
 
 
-def nearest_neighbour(stops, truck):
-    """Baseline: always drive to the closest stop that still fits."""
-    remaining, routes = list(stops), []
-    while remaining:
-        route = []
-        while True:
-            here = position(route[-1]) if route else (0.0, 0.0)
-            options = [s for s in remaining if fits(route + [s], truck)]
-            if not options:
-                break
-            following = min(options, key=lambda s: distance(here, position(s)))
-            route.append(following)
-            remaining.remove(following)
-        routes.append(route)
-    return routes
-
-
 def random_stops(rng, count):
     return [Stop(f"T{n}", rng.uniform(-40, 40), rng.uniform(-40, 40),
                  rng.randint(100, 3000), rng.randint(10, 30)) for n in range(count)]
@@ -209,7 +192,7 @@ def routes():
         stops = random_stops(rng, 9)
         best = shortest_total_km(stops, truck)
         gaps.append(total_km(plan(stops, truck)) / best - 1)
-        baseline_gaps.append(total_km(nearest_neighbour(stops, truck)) / best - 1)
+        baseline_gaps.append(total_km(nearest_stop_routes(stops, truck)) / best - 1)
     print("\nDelivery stops")
     print(f"  40 cases of 9 stops: {mean(gaps):.2%} above the shortest plan on average, "
           f"worst {max(gaps):.2%}, exact in {sum(g < 1e-9 for g in gaps)}")
@@ -220,7 +203,7 @@ def routes():
         result, used = timed(plan, stops, truck)
         seconds += used
         planned += total_km(result)
-        baseline += total_km(nearest_neighbour(stops, truck))
+        baseline += total_km(nearest_stop_routes(stops, truck))
     print(f"  20 cases of 60 stops: {1 - planned / baseline:.1%} fewer km than the baseline, "
           f"{1000 * seconds / 20:.0f} ms per plan")
 

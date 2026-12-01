@@ -13,7 +13,7 @@ from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, to_cents
 from .reliability import LateRates
 from .report import percent, write_report
-from .stops import Truck, plan, read_stops, route_km, route_minutes, total_km
+from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
@@ -102,12 +102,14 @@ def cmd_report(args, connection):
 
 def cmd_routes(args):
     truck = Truck(capacity_lb=args.capacity)
-    routes = plan(read_stops(args.stops), truck)
+    stops = read_stops(args.stops)
+    routes = plan(stops, truck)
     print(table(["route", "stops", "lb", "km", "minutes", "order"], [
         [n, len(route), sum(s.weight_lb for s in route), f"{route_km(route):.1f}",
          f"{route_minutes(route, truck):.0f}", " ".join(s.stop_id for s in route)]
         for n, route in enumerate(routes, 1)]))
-    print(f"total {total_km(routes):.1f} km")
+    print(f"total {total_km(routes):.1f} km; driving to the nearest next stop would take "
+          f"{total_km(nearest_stop_routes(stops, truck)):.1f} km")
 
 
 def cmd_serve(args):

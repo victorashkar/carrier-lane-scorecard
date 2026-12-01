@@ -51,11 +51,41 @@ def fits(route, truck):
             and route_minutes(route, truck) <= truck.shift_min)
 
 
+def require_each_fits(stops, truck):
+    for stop in stops:
+        if stop.weight_lb > truck.capacity_lb:
+            raise ValueError(f"stop {stop.stop_id} weighs {stop.weight_lb} lb, more than one "
+                             f"truck carries ({truck.capacity_lb} lb)")
+        if not fits([stop], truck):
+            raise ValueError(
+                f"stop {stop.stop_id} needs {route_minutes([stop], truck):.0f} minutes on its "
+                f"own, more than one shift ({truck.shift_min} minutes)")
+
+
+def nearest_stop_routes(stops, truck):
+    """Drive to the closest stop that still fits; what a driver without a plan might do.
+
+    Kept as the plan to beat: it starts well and ends with long trips to leftovers.
+    """
+    require_each_fits(stops, truck)
+    remaining, routes = list(stops), []
+    while remaining:
+        route = []
+        while True:
+            here = position(route[-1]) if route else TERMINAL
+            options = [s for s in remaining if fits(route + [s], truck)]
+            if not options:
+                break
+            following = min(options, key=lambda s: distance(here, position(s)))
+            route.append(following)
+            remaining.remove(following)
+        routes.append(route)
+    return routes
+
+
 def savings_routes(stops, truck):
     """Routes (lists of stops) that together visit every stop once."""
-    for stop in stops:
-        if not fits([stop], truck):
-            raise ValueError(f"stop {stop.stop_id} does not fit in any route on its own")
+    require_each_fits(stops, truck)
     savings = []
     for i, a in enumerate(stops):
         for j in range(i + 1, len(stops)):
