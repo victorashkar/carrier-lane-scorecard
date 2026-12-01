@@ -1,0 +1,94 @@
+# Worked example
+
+Four made-up shipments on one lane, small enough to check with a calculator. The
+files are in `docs/worked_example/`; upload all seven on the Data page, or run
+`python3 -m lanescore load --data docs/worked_example` (this also writes a
+database there). The data is synthetic. `tests/test_worked_example.py` checks
+every figure below.
+
+Tariffs on CHI-DAL, USD per 100 lb:
+
+| carrier | from 0 lb | from 500 lb | from 1000 lb | minimum | fuel | transit |
+|---|---|---|---|---|---|---|
+| A1 | 40 | 30 | 24 | 65 | 10 % | 3 working days |
+| B1 | 42 | 32 | 25 | 70 | 20 % | 2 working days |
+
+Both bill at least 10 lb per cubic foot. Liftgate costs 50 at A1 and 40 at B1.
+All four shipments left on Monday 3 March 2025, promised for Thursday 6 March.
+
+| shipment | moved by | lb | ft3 | service | delivered |
+|---|---|---|---|---|---|
+| S1 | A1 | 480 | 20 | | 6 March |
+| S2 | A1 | 200 | 60 | | 10 March |
+| S3 | B1 | 1200 | 50 | | 5 March, 5 of 6 pieces |
+| S4 | B1 | 100 | 5 | liftgate | 5 March |
+
+## 1. Prices
+
+**S1 with A1.** Billable weight is the larger of 480 and 20 x 10 = 200, so 480 lb.
+At its own break: 4.80 x 40 = 192. Declared as 500 lb: 5 x 30 = 150, cheaper. As
+1000 lb: 10 x 24 = 240. Linehaul 150, fuel 10 % = 15, total **165.00**.
+
+**S2 with A1.** 200 lb but 60 x 10 = 600 lb billable. 6 x 30 = 180, fuel 18, total
+**198.00**.
+
+**S4 with A1.** 1.00 x 40 = 40 is under the minimum of 65. Fuel is taken on 65:
+6.50. Liftgate 50. Total **121.50**.
+
+All of them, each carrier pricing every shipment:
+
+| shipment | A1 | B1 |
+|---|---|---|
+| S1 | 165.00 | 5 x 32 = 160, + 32 = 192.00 |
+| S2 | 198.00 | 6 x 32 = 192, + 38.40 = 230.40 |
+| S3 | 12 x 24 = 288, + 28.80 = 316.80 | 12 x 25 = 300, + 60 = 360.00 |
+| S4 | 121.50 | minimum 70, + 14 + 40 = 124.00 |
+| average | 801.30 / 4 = **200.325** | 906.40 / 4 = **226.60** |
+
+## 2. On time, report date 31 December 2025
+
+| | A1 | B1 | both |
+|---|---|---|---|
+| on time | 1 of 2 | 2 of 2 | 3 of 4 = 75 % |
+| on time in full | 1 of 2 | 1 of 2 (S3 was short) | 2 of 4 = 50 % |
+| kept its quoted transit | 1 of 2 | 2 of 2 | |
+
+S2 was 4 calendar days late (6 to 10 March), or 2 working days. B1 quoted two
+working days, 5 March, and kept that.
+
+If the receiver takes nothing early (window of 0 days), S3 and S4 also miss.
+
+## 3. Late rates
+
+Two shipments say little, so each step mixes the record with a wider one, as if 10
+more shipments had been seen at the wider rate.
+
+- All carriers: 1 late of 4 = 25 %.
+- A1 everywhere: (1 + 10 x 0.25) / (2 + 10) = 29.17 %.
+- A1 on this lane: (1 + 10 x 0.2917) / 12 = **32.64 %**.
+- B1 everywhere: (0 + 2.5) / 12 = 20.83 %. On this lane: 2.0833 / 12 = **17.36 %**.
+
+## 4. Which carrier
+
+With 150 for a late delivery:
+
+- A1: 200.325 + 0.3264 x 150 = 200.325 + 48.96 = **249.28**
+- B1: 226.60 + 0.1736 x 150 = 226.60 + 26.04 = **252.64**
+
+A1 wins by 3.36. B1 costs 26.275 more freight and is late 15.28 points less often,
+so it wins once a late delivery costs more than 26.275 / 0.1528 = **171.98**.
+
+## 5. Invoices
+
+- I1, I3 and I4 agree with the tariff.
+- I2 bills 264.00 for S2. The tariff gives 198.00, so it is 66.00 too high. The
+  first break gives 6 x 40 = 240, + 24 fuel = 264: the weight break was forgotten.
+- I5 bills S3 a second time: 360.00 is not owed.
+
+## 6. Stops
+
+Three stops at (0, 10), (10, 10) and (10, 0) km from a terminal at (0, 0). Driving
+out and back to each takes 20 + 28.28 + 20 = 68.28 km. Joining N and NE saves
+10 + 14.14 - 10 = 14.14 km, and joining NE and E saves the same. The route
+terminal, N, NE, E, terminal is **40 km**; at 45 km/h that is 53.3 minutes, plus
+3 x 15 at the stops = 98.3 minutes.

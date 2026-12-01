@@ -1,0 +1,6 @@
+invoice_id,shipment_id,carrier_id,billed_usd
+I1,S1,A1,165.00
+I2,S2,A1,264.00
+I3,S3,B1,360.00
+I4,S4,B1,124.00
+I5,S3,B1,360.00

@@ -1,0 +1,4 @@
+stop_id,x_km,y_km,weight_lb,service_min
+N,0,10,1000,15
+NE,10,10,1000,15
+E,10,0,1000,15

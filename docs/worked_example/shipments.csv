@@ -1,0 +1,5 @@
+shipment_id,carrier_id,origin,dest,ship_date,promised_date,delivered_date,weight_lb,volume_ft3,pieces_ordered,pieces_delivered,accessorials,exception_code
+S1,A1,CHI,DAL,2025-03-03,2025-03-06,2025-03-06,480,20,3,3,,
+S2,A1,CHI,DAL,2025-03-03,2025-03-06,2025-03-10,200,60,2,2,,CARRIER
+S3,B1,CHI,DAL,2025-03-03,2025-03-06,2025-03-05,1200,50,6,5,,
+S4,B1,CHI,DAL,2025-03-03,2025-03-06,2025-03-05,100,5,1,1,LIFTGATE,

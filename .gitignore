@@ -4,3 +4,5 @@ data/
 out/
 .DS_Store
 .venv/
+docs/worked_example/freight.db
+docs/worked_example/rejects.csv

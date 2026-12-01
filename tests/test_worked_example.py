@@ -1,0 +1,79 @@
+"""Every figure in docs/WORKED_EXAMPLE.md, computed by the program."""
+import unittest
+from pathlib import Path
+
+from lanescore import db
+from lanescore.audit import audit_invoices
+from lanescore.compare import compare_all
+from lanescore.kpi import on_time
+from lanescore.load import load_directory
+from lanescore.rating import quote_shipment
+from lanescore.reliability import LateRates
+from lanescore.sensitivity import best_by_late_cost
+from lanescore.stops import Truck, plan, read_stops, route_km, route_minutes
+from lanescore.tariffs import TariffBook
+from lanescore.transit import transit_records
+from lanescore.workdays import calendar_from
+
+FOLDER = Path(__file__).parent.parent / "docs" / "worked_example"
+AS_OF = "2025-12-31"
+
+
+class WorkedExampleTests(unittest.TestCase):
+    def setUp(self):
+        self.db = db.create()
+        self.addCleanup(self.db.close)
+        _, rejects = load_directory(self.db, FOLDER)
+        self.assertEqual(rejects, [])
+        self.book = TariffBook(self.db)
+
+    def test_prices(self):
+        tariffs = self.book.find("CHI", "DAL", "2025-03-03")
+        prices = {s["shipment_id"]: [quote_shipment(tariffs[c], s).total_cents
+                                     for c in ("A1", "B1")]
+                  for s in self.db.execute("SELECT * FROM shipments")}
+        self.assertEqual(prices, {"S1": [16500, 19200], "S2": [19800, 23040],
+                                  "S3": [31680, 36000], "S4": [12150, 12400]})
+
+    def test_service(self):
+        a1, b1 = on_time(self.db, "carrier", AS_OF)
+        self.assertEqual((a1.on_time, a1.in_full, a1.late_days), (1, 1, 4))
+        self.assertEqual((b1.on_time, b1.in_full), (2, 1))
+        kept = [r.kept for r in transit_records(
+            self.db, self.book, calendar_from(self.db), AS_OF)]
+        self.assertEqual(kept, [1, 2])
+        self.assertEqual(on_time(self.db, "all", AS_OF, early_days=0)[0].early, 2)
+
+    def test_late_rates(self):
+        rates = LateRates(self.db, AS_OF)
+        self.assertEqual(rates.overall, 0.25)
+        self.assertAlmostEqual(rates.carrier_rate("A1"), 0.2917, places=4)
+        self.assertAlmostEqual(rates.late_rate("A1", "CHI", "DAL"), 0.3264, places=4)
+        self.assertAlmostEqual(rates.late_rate("B1", "CHI", "DAL"), 0.1736, places=4)
+
+    def test_ranking_and_break_even(self):
+        lane, = compare_all(self.db, self.book, LateRates(self.db, AS_OF),
+                            calendar_from(self.db), as_of=AS_OF)
+        self.assertEqual([o.carrier_id for o in lane.options], ["A1", "B1"])
+        self.assertEqual([o.average_freight_cents for o in lane.options], [20032.5, 22660])
+        self.assertEqual([round(o.risk_cost_cents) for o in lane.options], [24928, 25264])
+        a1, b1 = best_by_late_cost(lane.options)
+        self.assertEqual((a1.carrier_id, b1.carrier_id), ("A1", "B1"))
+        self.assertEqual(round(b1.from_late_cost_cents), 17198)
+
+    def test_invoices(self):
+        found = [(f.invoice_id, f.kind, f.difference_cents, f.cause)
+                 for f in audit_invoices(self.db, self.book)]
+        self.assertEqual(found, [
+            ("I2", "OVERCHARGE", 6600, "weight break discount not applied"),
+            ("I5", "DUPLICATE", 36000, "")])
+
+    def test_stops(self):
+        route, = plan(read_stops(FOLDER / "stops.csv"))
+        self.assertIn([s.stop_id for s in route], (["N", "NE", "E"], ["E", "NE", "N"]))
+        self.assertAlmostEqual(route_km(route), 40)
+        self.assertAlmostEqual(route_minutes(route, Truck()), 98.33, places=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
