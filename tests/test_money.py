@@ -1,0 +1,28 @@
+import unittest
+
+from lanescore.money import divide_half_up, format_usd, to_cents
+
+
+class MoneyTests(unittest.TestCase):
+    def test_parses_dollars_exactly(self):
+        self.assertEqual(to_cents("0.29"), 29)
+        self.assertEqual(to_cents(" 1200 "), 120000)
+
+    def test_rejects_bad_amounts(self):
+        for text in ("", "abc", "1.005", "NaN", "Infinity"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                to_cents(text)
+
+    def test_format_round_trips(self):
+        for cents in (0, 5, 99, 100, 123456):
+            self.assertEqual(to_cents(format_usd(cents)), cents)
+        self.assertEqual(format_usd(-5), "-0.05")
+
+    def test_half_rounds_up(self):
+        self.assertEqual(divide_half_up(5, 10), 1)
+        self.assertEqual(divide_half_up(4, 10), 0)
+        self.assertEqual(divide_half_up(25, 10), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
