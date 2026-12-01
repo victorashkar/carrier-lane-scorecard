@@ -14,7 +14,7 @@ class CliTests(unittest.TestCase):
         cls.data = cls.temp.name
         cls.db = str(Path(cls.data) / "freight.db")
         cls.run_cli("generate", "--data", cls.data, "--shipments", "1500")
-        cls.loaded = cls.run_cli("load", "--data", cls.data, "--db", cls.db)
+        cls.loaded = cls.run_cli("load", "--data", cls.data)
 
     @classmethod
     def tearDownClass(cls):

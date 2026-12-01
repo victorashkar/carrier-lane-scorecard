@@ -135,7 +135,7 @@ def load_file(connection, path):
                     loaded += 1
                 except sqlite3.IntegrityError as error:
                     rejects.append(Reject(path.name, reader.line_num, _explain(error, row)))
-                except ValueError as error:
+                except (ValueError, OverflowError) as error:
                     rejects.append(Reject(path.name, reader.line_num, str(error)))
         except UnicodeDecodeError:
             raise ValueError(f"{path.name} is not UTF-8 text; save it as CSV UTF-8") from None

@@ -9,7 +9,6 @@ from .audit import audit_invoices, summarise
 from .compare import Settings, compare_all
 from .generate import generate
 from .kpi import GROUPS, on_time
-from .load import load_directory
 from .money import format_usd, to_cents
 from .reliability import LateRates
 from .report import percent, write_report
@@ -17,6 +16,7 @@ from .stats import wilson_interval
 from .stops import Truck, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
 from .workdays import calendar_from, parse_date
+from .workspace import Workspace
 
 READS_DATABASE = {"kpi", "compare", "audit", "report"}
 
@@ -35,9 +35,7 @@ def cmd_generate(args):
 
 
 def cmd_load(args):
-    connection = db.create(args.db)
-    counts, rejects = load_directory(connection, args.data)
-    connection.close()
+    counts, rejects = Workspace(args.data).rebuild()
     print(table(["file", "rows"], counts.items()))
     print(f"\n{len(rejects)} rows rejected")
     for reject in rejects[:args.show]:
@@ -129,7 +127,6 @@ def build_parser():
 
     sub = add("load", cmd_load, "load the CSV files into SQLite")
     sub.add_argument("--data", default="data")
-    sub.add_argument("--db", default="data/freight.db")
     sub.add_argument("--show", type=int, default=5, help="rejected rows to print")
 
     sub = add("kpi", cmd_kpi, "on-time delivery KPIs")
