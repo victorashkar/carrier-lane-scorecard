@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{% block title %}Carrier scorecard{% endblock %}
+{% block main %}
+<form>
+  {% for name, measure in measures.items() %}
+  <label>Weight of {{ measure.label|lower }} <input name="{{ name }}" value="{{ weights[name] }}" inputmode="numeric"></label>
+  {% endfor %}
+  <label>Report date <input type="date" name="as_of" value="{{ as_of or '' }}"></label>
+  <button>Score</button>
+</form>
+<section>
+  <h2>Scores out of 100</h2>
+  {{ chart }}
+  <table>
+    <thead><tr><th>Carrier</th><th class="num">Score</th>{% for measure in measures.values() %}<th class="num">{{ measure.label }}</th><th class="num">Points</th>{% endfor %}</tr></thead>
+    <tbody>{% for s in scores %}
+      <tr><td>{{ s.carrier_id }}</td><td class="num">{% if s.total is none %}-{% else %}{{ "%.1f"|format(s.total) }}{% endif %}</td>
+        {% for name in measures %}{% if s.values[name] is none %}<td class="num">-</td><td class="num">-</td>{% else %}
+        <td class="num">{% if name == "price" %}{{ "%.3f"|format(s.values[name]) }}{% else %}{{ s.values[name]|percent }}{% endif %}</td><td class="num">{{ "%.0f"|format(s.points[name]) }}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{{ url_for('scorecard.export', as_of=as_of, **weights) }}">Download as CSV</a></p>
+</section>
+<section>
+  <h2>How points are given</h2>
+  <table>
+    <thead><tr><th>Measure</th><th>Meaning</th><th class="num">0 points at</th><th class="num">100 points at</th><th class="num">Weight</th></tr></thead>
+    <tbody>{% for name, m in measures.items() %}
+      <tr><td>{{ m.label }}</td><td>{{ m.meaning }}</td><td class="num">{{ "%.3f"|format(m.floor) }}</td><td class="num">{{ "%.3f"|format(m.target) }}</td><td class="num">{{ weights[name] }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">Between the two limits points grow in proportion. The score is the weighted average of the points. A measure without data is left out.
+    The score is for reviews with a carrier; to choose a carrier for a lane, use the Lanes page, which puts service into money.</p>
+</section>
+{% endblock %}

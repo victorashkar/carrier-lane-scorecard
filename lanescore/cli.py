@@ -49,7 +49,8 @@ def cmd_kpi(args, connection):
         low, high = k.on_time_range or (None, None)
         late = k.average_days_late
         rows.append([k.group, k.due, percent(k.on_time_rate), f"{percent(low)}-{percent(high)}",
-                     percent(k.in_window_rate), percent(k.otif_rate), percent(k.carrier_on_time_rate),
+                     percent(k.in_window_rate), percent(k.otif_rate),
+                     percent(k.carrier_on_time_rate),
                      "-" if late is None else f"{late:.1f}", k.lost, k.open])
     print(table([args.by, "due", "on time", "95% range", "in window", "OTIF", "excl. excused",
                  "days late", "lost", "not due"], rows))
@@ -66,7 +67,8 @@ def cmd_transit(args, connection):
 def run_comparison(args, connection):
     return compare_all(
         connection, TariffBook(connection), METHODS[args.method](connection, args.as_of),
-        calendar_from(connection), Settings(late_cost_cents=args.late_cost, cost_per_day_cents=args.cost_per_day),
+        calendar_from(connection),
+        Settings(late_cost_cents=args.late_cost, cost_per_day_cents=args.cost_per_day),
         args.as_of)
 
 

@@ -1,9 +1,9 @@
 """How the best carrier on a lane changes with the cost of a late delivery.
 
 Risk cost is a straight line in the flat late cost: average freight, plus any
-per-day cost, is where it starts and the late rate is its slope. The best carrier is whichever line is lowest, so
-raising the late cost hands the lane from the cheapest carrier to more punctual
-ones, one crossing at a time.
+per-day cost, is where it starts and the late rate is its slope. The best carrier
+is whichever line is lowest, so raising the late cost hands the lane from the
+cheapest carrier to more punctual ones, one crossing at a time.
 """
 from dataclasses import dataclass
 

@@ -33,7 +33,7 @@ MEASURES = {
     "billing": Measure("Billing accuracy", 0.90, 0.995, 15,
                        "invoices without an audit finding"),
     "price": Measure("Price index", 1.15, 0.85, 25,
-                     "freight compared with the average carrier on the same lanes; 1.00 is average"),
+                     "freight compared with the average carrier on the same lanes, 1 being average"),
 }
 DEFAULT_WEIGHTS = {name: measure.weight for name, measure in MEASURES.items()}
 

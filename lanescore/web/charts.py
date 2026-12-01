@@ -207,3 +207,18 @@ def control_chart(label, average, points):
             f'<circle cx="{middle:.1f}" cy="{y(rate):.1f}" r="{shape}" fill="{colour}"/>'))
         parts.append(text(middle, bottom + 18, name[2:], "middle", SOFT))
     return svg(WIDTH, height, label, parts)
+
+
+def bars(label, rows, largest, format_value):
+    """One bar for each (name, value), on a scale from 0 to `largest`."""
+    scale = (WIDTH - LABEL_WIDTH - VALUE_WIDTH) / largest
+    parts = []
+    for index, (name, value) in enumerate(rows):
+        y = ROW * index + 4
+        parts.append(text(LABEL_WIDTH - 8, y + 12, name, "end"))
+        parts.append(titled(
+            f"{name}: {format_value(value)}",
+            f'<rect x="{LABEL_WIDTH}" y="{y}" width="{value * scale:.1f}" height="16" '
+            f'fill="{BLUE}"/>'))
+        parts.append(text(WIDTH, y + 12, format_value(value), "end"))
+    return svg(WIDTH, ROW * len(rows) + 8, label, parts)

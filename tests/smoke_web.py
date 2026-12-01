@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).parent.parent
 PAGES = ["/data/", "/kpi/", "/kpi/months", "/kpi/transit", "/lanes/", "/lanes/CHI/DAL", "/quote/", "/audit/",
-         "/stops/"]
+         "/scorecard/", "/stops/"]
 
 
 def free_port():

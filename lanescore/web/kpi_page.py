@@ -77,7 +77,8 @@ def export():
     for k in kpis:
         low, high = k.on_time_range or ("", "")
         rows.append([k.group, k.due, k.on_time, k.on_time_rate, low, high,
-                     k.in_window_rate, k.otif_rate, k.carrier_on_time_rate, k.average_days_late, k.lost, k.open])
+                     k.in_window_rate, k.otif_rate, k.carrier_on_time_rate, k.average_days_late,
+                     k.lost, k.open])
     return csv_download(f"on_time_by_{by}_{as_of}.csv", [
         by, "due", "on_time", "on_time_rate", "range_low", "range_high", "in_window_rate",
         "otif_rate", "rate_excluding_excused", "average_days_late", "presumed_lost",
