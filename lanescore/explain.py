@@ -52,9 +52,9 @@ def _limits(lane, late_cost_cents):
     if low == 0 and high is None:
         return "It stays the first choice whatever a late delivery costs."
     if high is None:
-        bounds = f"above {usd(low)}"
+        bounds = f"more than {usd(low)}"
     elif low == 0:
-        bounds = f"below {usd(high)}"
+        bounds = f"less than {usd(high)}"
     else:
         bounds = f"between {usd(low)} and {usd(high)}"
     return (f"It stays the first choice while a late delivery costs {bounds}; "

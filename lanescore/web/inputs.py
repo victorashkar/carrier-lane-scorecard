@@ -1,4 +1,5 @@
 """Turn form text into values, or say which field is wrong."""
+from ..money import format_usd, to_cents
 from ..workdays import parse_date
 
 
@@ -34,3 +35,17 @@ def iso_date(form, name, label, default):
         return parse_date(text).isoformat()
     except ValueError:
         raise InputError(f"{label}: '{text}' is not a date such as 2025-12-31") from None
+
+
+def money(form, name, label, default, high):
+    """Whole cents from a dollar amount between 0 and `high` cents."""
+    text = form.get(name, "").strip()
+    if not text:
+        return default
+    try:
+        cents = to_cents(text)
+    except ValueError:
+        raise InputError(f"{label}: '{text}' is not an amount such as 150 or 99.50") from None
+    if not 0 <= cents <= high:
+        raise InputError(f"{label}: must be from 0 to {format_usd(high)}, not {text}")
+    return cents

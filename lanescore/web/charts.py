@@ -58,3 +58,81 @@ def rate_ranges(label, rows):
             f'<circle cx="{x(rate):.1f}" cy="{y:.1f}" r="5" fill="{BLUE}"/>'))
         parts.append(text(WIDTH, y + 4, f"{rate:.1%}", "end"))
     return svg(WIDTH, height, label, parts)
+
+
+def legend(entries, y=12):
+    """Names of the (name, colour) entries next to a swatch."""
+    parts, x = [], LABEL_WIDTH
+    for name, colour in entries:
+        parts.append(f'<rect x="{x}" y="{y - 10}" width="12" height="12" fill="{colour}"/>')
+        parts.append(text(x + 18, y, name))
+        x += 40 + 7 * len(name)
+    return parts
+
+
+def stacked_bars(label, names, rows, format_value):
+    """One bar per row, made of two parts whose sum is printed at the end.
+
+    `names` labels the two parts; `rows` is a list of (name, first, second).
+    """
+    largest = max((first + second for _, first, second in rows), default=0) or 1
+    scale = (WIDTH - LABEL_WIDTH - VALUE_WIDTH - 10) / largest
+    parts = legend(list(zip(names, (BLUE, ORANGE))))
+    for index, (name, first, second) in enumerate(rows):
+        y = TOP + ROW * index + 4
+        parts.append(text(LABEL_WIDTH - 8, y + 12, name, "end"))
+        x = LABEL_WIDTH
+        for value, part, colour in ((first, names[0], BLUE), (second, names[1], ORANGE)):
+            width = max(0, value * scale - 2)
+            parts.append(titled(
+                f"{name}, {part}: {format_value(value)}",
+                f'<rect x="{x:.1f}" y="{y}" width="{width:.1f}" height="16" fill="{colour}"/>'))
+            x += value * scale
+        parts.append(text(WIDTH, y + 12, format_value(first + second), "end"))
+    return svg(WIDTH, TOP + ROW * len(rows) + 8, label, parts)
+
+
+def crossing_lines(label, x_label, lines, x_max, marker, format_value):
+    """Straight lines from (0, start) to (x_max, end); the lowest ones are drawn bold.
+
+    `lines` is a list of (name, start, end, bold); `marker` is the x value in use.
+    """
+    height, left, right, bottom = 260, 80, WIDTH - 60, 220
+    values = [v for _, start, end, _ in lines for v in (start, end)]
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+
+    def x(value):
+        return left + value / x_max * (right - left)
+
+    def y(value):
+        return bottom - (value - low) / span * (bottom - 20)
+
+    parts = []
+    for step in range(5):
+        value = low + span * step / 4
+        parts.append(line(left, y(value), right, y(value)))
+        parts.append(text(left - 8, y(value) + 4, format_value(value), "end", SOFT))
+        parts.append(text(x(x_max * step / 4), bottom + 18,
+                          format_value(x_max * step / 4), "middle", SOFT))
+    parts.append(text((left + right) / 2, height - 4, x_label, "middle", SOFT))
+    parts.append(line(x(marker), 20, x(marker), bottom, INK, 1, "4 4"))
+    for name, start, end, bold in lines:
+        colour = BLUE if bold else SOFT
+        parts.append(titled(
+            f"{name}: {format_value(start)} at zero, {format_value(end)} at {format_value(x_max)}",
+            line(x(0), y(start), x(x_max), y(end), colour, 2 if bold else 1)))
+    for (name, _, _, _), label_y in zip(lines, spread([y(end) for _, _, end, _ in lines], 14)):
+        parts.append(text(right + 6, label_y + 4, name))
+    return svg(WIDTH, height, label, parts)
+
+
+def spread(positions, gap):
+    """Move labels down until each is at least `gap` below the one above it."""
+    order = sorted(range(len(positions)), key=positions.__getitem__)
+    placed, previous = list(positions), None
+    for index in order:
+        if previous is not None:
+            placed[index] = max(placed[index], previous + gap)
+        previous = placed[index]
+    return placed

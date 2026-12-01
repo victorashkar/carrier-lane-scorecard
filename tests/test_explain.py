@@ -21,14 +21,14 @@ class ExplainTests(unittest.TestCase):
             "10.0% of deliveries being late.",
             "C1 charges $20.00 less freight, but its late deliveries cost $60.00 more.",
             "The second choice, C1, costs $40.00 more per shipment.",
-            "It stays the first choice while a late delivery costs above $50.00; the cost used "
+            "It stays the first choice while a late delivery costs more than $50.00; the cost used "
             "here is $150.00.",
         ])
 
     def test_upper_limit(self):
         cheap_first = lane(Option("C1", 20000.0, 0.5, 22000.0),
                            Option("C2", 22000.0, 0.1, 22400.0))
-        self.assertIn("below $50.00", " ".join(explain_lane(cheap_first, 4000)))
+        self.assertIn("less than $50.00", " ".join(explain_lane(cheap_first, 4000)))
 
     def test_carrier_that_is_cheaper_and_more_punctual(self):
         sentences = explain_lane(lane(Option("C1", 20000.0, 0.1, 21500.0), Option(

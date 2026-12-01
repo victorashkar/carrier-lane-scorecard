@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% block title %}Best carrier on each lane{% endblock %}
+{% block main %}
+{% include "_lane_form.html" %}
+{% if guide %}
+<section>
+  <h2>Routing guide</h2>
+  <p>Primary is the carrier with the lowest risk cost, backup the next one. Choose a lane to see why.</p>
+  <table>
+    <thead><tr><th>Lane</th><th class="num">Shipments</th><th>Primary</th><th>Backup</th><th class="num">Avg freight</th>
+      <th class="num">Late</th><th class="num">Risk cost</th><th>Note</th></tr></thead>
+    <tbody>
+      {% for row in guide %}
+      <tr><td><a href="{{ url_for('lanes.lane', origin=row.origin, dest=row.dest, **c.query) }}">{{ row.origin }}-{{ row.dest }}</a></td>
+        <td class="num">{{ row.shipments }}</td><td>{{ row.primary }}</td><td>{{ row.backup }}</td>
+        <td class="num">{{ row.avg_freight_usd }}</td><td class="num">{% if row.late_rate %}{{ row.late_rate|float|percent }}{% endif %}</td>
+        <td class="num">{{ row.risk_cost_usd }}</td><td>{{ row.note }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{{ url_for('lanes.export', **c.query) }}">Download as CSV</a></p>
+</section>
+{% else %}
+<p>No shipments were shipped by {{ c.as_of or "any date" }}.</p>
+{% endif %}
+{% endblock %}
