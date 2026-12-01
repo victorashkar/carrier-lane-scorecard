@@ -1,0 +1,196 @@
+"""Measure speed and accuracy on synthetic data: python3 benchmark.py
+
+Accuracy is checked against the generator's truth files, which the analysis
+itself never reads. Accuracy figures repeat exactly; speed depends on the machine.
+"""
+import csv
+import platform
+import random
+import tempfile
+import time
+from pathlib import Path
+
+from lanescore import db
+from lanescore.audit import audit_invoices
+from lanescore.compare import Settings, compare_all
+from lanescore.exact_stops import shortest_total_km
+from lanescore.generate import generate
+from lanescore.load import load_directory
+from lanescore.reliability import LateRates
+from lanescore.stops import Stop, Truck, distance, fits, plan, position, total_km
+from lanescore.tariffs import TariffBook
+from lanescore.workdays import calendar_from
+
+AS_OF = "2025-12-31"
+SEEDS = (101, 102, 103, 104, 105)  # not the seed used during development (7)
+SIZES = (1500, 4000, 12000)
+PRIOR_WEIGHTS = (0, 2, 5, 10, 20)
+
+
+def timed(function, *args):
+    start = time.perf_counter()
+    result = function(*args)
+    return result, time.perf_counter() - start
+
+
+def mean(values):
+    values = list(values)
+    return sum(values) / len(values)
+
+
+def open_data(folder, size, seed):
+    generate(folder, size, seed)
+    connection = db.create()
+    load_directory(connection, folder)
+    with (Path(folder) / "truth_late.csv").open(newline="") as handle:
+        truth = {(r["carrier_id"], r["origin"], r["dest"]): float(r["late_probability"])
+                 for r in csv.DictReader(handle)}
+    return connection, truth
+
+
+def speed():
+    print("Speed (12,000 shipments, seed 101)")
+    with tempfile.TemporaryDirectory() as folder:
+        generate(folder, 12000, 101)
+        connection = db.create()
+        (counts, rejects), seconds = timed(load_directory, connection, folder)
+        rows = sum(counts.values()) + len(rejects)
+        print(f"  load CSV to SQLite       {rows} rows in {seconds:.2f} s")
+        book = TariffBook(connection)
+        late = LateRates(connection, AS_OF)
+        lanes, seconds = timed(compare_all, connection, book, late, calendar_from(connection))
+        quotes = sum(len(lane.options) + len(lane.excluded) for lane in lanes)
+        print(f"  compare carriers         {len(lanes)} lanes, {quotes} carrier-lane pairs "
+              f"in {seconds:.2f} s")
+        _, seconds = timed(audit_invoices, connection, book)
+        print(f"  audit invoices           {counts['invoices.csv']} invoices in {seconds:.2f} s")
+        connection.close()
+
+
+def pick_regret(lanes, truth, settings, key):
+    """(share of lanes where the pick is truly best, average extra USD per shipment)"""
+    hits, extra = [], []
+    for lane in lanes:
+        if not lane.options:
+            continue
+        cost = {o.carrier_id: o.average_freight_cents + settings.late_cost_cents
+                * truth[o.carrier_id, lane.origin, lane.dest] for o in lane.options}
+        picked = cost[min(lane.options, key=key).carrier_id]
+        best = min(cost.values())
+        hits.append(picked == best)
+        extra.append((picked - best) / 100)
+    return mean(hits), mean(extra)
+
+
+def late_rates():
+    """Error of the late-rate estimate, and how good the resulting picks are."""
+    settings = Settings()
+    rules = {
+        "cheapest freight": lambda o: o.average_freight_cents,
+        "lowest late rate": lambda o: o.late_rate,
+        "risk cost": lambda o: o.risk_cost_cents,
+    }
+    errors = {}  # (size, prior weight) -> list of mean errors, one per seed
+    regret = {}  # (size, rule) -> list of (hit share, extra USD)
+    for size in SIZES:
+        for seed in SEEDS:
+            with tempfile.TemporaryDirectory() as folder:
+                connection, truth = open_data(folder, size, seed)
+            book, calendar = TariffBook(connection), calendar_from(connection)
+            lanes = compare_all(connection, book, LateRates(connection, AS_OF), calendar, settings)
+            for rule, key in rules.items():
+                regret.setdefault((size, rule), []).append(
+                    pick_regret(lanes, truth, settings, key))
+            for weight in PRIOR_WEIGHTS:
+                rates = LateRates(connection, AS_OF, weight)
+                errors.setdefault((size, weight), []).append(mean(
+                    abs(rates.late_rate(o.carrier_id, lane.origin, lane.dest)
+                        - truth[o.carrier_id, lane.origin, lane.dest])
+                    for lane in lanes for o in lane.options))
+            connection.close()
+
+    print(f"\nLate-rate error in percentage points, mean of {len(SEEDS)} seeds")
+    print("  prior weight " + "".join(f"{w:>8}" for w in PRIOR_WEIGHTS))
+    for size in SIZES:
+        print(f"  {size:>6} ships " + "".join(
+            f"{100 * mean(errors[size, w]):>8.2f}" for w in PRIOR_WEIGHTS))
+
+    print(f"\nCarrier picks against the truth, mean of {len(SEEDS)} seeds "
+          f"(late delivery costs ${settings.late_cost_cents / 100:.0f})")
+    for size in SIZES:
+        for rule in rules:
+            hit = mean(h for h, _ in regret[size, rule])
+            extra = mean(e for _, e in regret[size, rule])
+            print(f"  {size:>6} ships  {rule:<17} best pick on {hit:6.1%} of lanes, "
+                  f"${extra:.2f} above best per shipment")
+
+
+def audit():
+    print(f"\nInvoice audit at $1.00 tolerance, total of {len(SEEDS)} seeds x 4,000 shipments")
+    planted = found = correct = 0
+    for seed in SEEDS:
+        with tempfile.TemporaryDirectory() as folder:
+            connection, _ = open_data(folder, 4000, seed)
+            with (Path(folder) / "truth_invoices.csv").open(newline="") as handle:
+                truth = {r["invoice_id"] for r in csv.DictReader(handle)}
+        flagged = {f.invoice_id for f in audit_invoices(connection, TariffBook(connection))}
+        connection.close()
+        planted += len(truth)
+        found += len(flagged)
+        correct += len(truth & flagged)
+    print(f"  {planted} planted errors, {found} flagged, {correct} of them planted")
+    print(f"  precision {correct / found:.1%}, recall {correct / planted:.1%}")
+
+
+def nearest_neighbour(stops, truck):
+    """Baseline: always drive to the closest stop that still fits."""
+    remaining, routes = list(stops), []
+    while remaining:
+        route = []
+        while True:
+            here = position(route[-1]) if route else (0.0, 0.0)
+            options = [s for s in remaining if fits(route + [s], truck)]
+            if not options:
+                break
+            following = min(options, key=lambda s: distance(here, position(s)))
+            route.append(following)
+            remaining.remove(following)
+        routes.append(route)
+    return routes
+
+
+def random_stops(rng, count):
+    return [Stop(f"T{n}", rng.uniform(-40, 40), rng.uniform(-40, 40),
+                 rng.randint(100, 3000), rng.randint(10, 30)) for n in range(count)]
+
+
+def routes():
+    rng = random.Random(101)
+    truck = Truck()
+    gaps, baseline_gaps = [], []
+    for _ in range(40):
+        stops = random_stops(rng, 9)
+        best = shortest_total_km(stops, truck)
+        gaps.append(total_km(plan(stops, truck)) / best - 1)
+        baseline_gaps.append(total_km(nearest_neighbour(stops, truck)) / best - 1)
+    print("\nDelivery stops")
+    print(f"  40 cases of 9 stops: {mean(gaps):.2%} above the shortest plan on average, "
+          f"worst {max(gaps):.2%}, exact in {sum(g < 1e-9 for g in gaps)}")
+    print(f"  nearest-stop baseline on the same cases: {mean(baseline_gaps):.2%} above on average")
+    planned = baseline = seconds = 0.0
+    for _ in range(20):
+        stops = random_stops(rng, 60)
+        result, used = timed(plan, stops, truck)
+        seconds += used
+        planned += total_km(result)
+        baseline += total_km(nearest_neighbour(stops, truck))
+    print(f"  20 cases of 60 stops: {1 - planned / baseline:.1%} fewer km than the baseline, "
+          f"{1000 * seconds / 20:.0f} ms per plan")
+
+
+if __name__ == "__main__":
+    print(f"Python {platform.python_version()}, {platform.system()} {platform.machine()}\n")
+    speed()
+    late_rates()
+    audit()
+    routes()
