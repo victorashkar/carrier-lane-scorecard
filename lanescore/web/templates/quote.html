@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+{% block title %}Quote one shipment{% endblock %}
+{% block main %}
+{% if not lanes %}
+<p>No tariffs are loaded.</p>
+{% else %}
+<form>
+  <label>Lane <select name="lane">{% for name in lanes %}<option{% if name == lane %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Ship date <input type="date" name="shipped" value="{{ shipped }}"></label>
+  <label>Weight, lb <input name="weight" value="{{ weight }}" inputmode="numeric"></label>
+  <label>Volume, cubic feet <input name="volume" value="{{ volume }}" inputmode="numeric"></label>
+  {% for code in services %}
+  <label>{{ code|capitalize }} <input type="checkbox" name="service" value="{{ code }}"{% if code in codes %} checked{% endif %}></label>
+  {% endfor %}
+  <button>Quote</button>
+</form>
+{% if offers %}
+<section>
+  <h2>Prices, USD</h2>
+  {{ chart }}
+  <table>
+    <thead><tr><th>Carrier</th><th class="num">Billable lb</th><th class="num">Linehaul</th><th class="num">Fuel</th><th class="num">Fees</th>
+      <th class="num">Total</th><th class="num">Transit days</th><th>Arrives</th></tr></thead>
+    <tbody>
+      {% for offer in offers %}
+      <tr><td>{{ offer.carrier }}</td><td class="num">{{ offer.price.billable_lb }}</td><td class="num">{{ offer.price.linehaul_cents|usd }}</td>
+        <td class="num">{{ offer.price.fuel_cents|usd }}</td><td class="num">{{ offer.price.accessorial_cents|usd }}</td>
+        <td class="num">{{ offer.price.total_cents|usd }}</td><td class="num">{{ offer.price.transit_days }}</td><td>{{ offer.arrives }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">Transit counts working days. The cheapest price is not always the best choice: see the Lanes page for the cost of late deliveries.</p>
+</section>
+<section>
+  <h2>How each price is made</h2>
+  {% for offer in offers %}
+  <details{% if loop.first %} open{% endif %}>
+    <summary>{{ offer.carrier }}: {{ offer.price.total_cents|usd }}</summary>
+    <table>
+      <tbody>{% for step in offer.steps %}<tr><td>{{ step.name }}</td><td>{{ step.working }}</td><td class="num">{{ step.result }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+  {% endfor %}
+</section>
+{% else %}
+<p>No carrier has a price for {{ lane }} on {{ shipped }} with these services.</p>
+{% endif %}
+{% for carrier, reason in without_price|dictsort %}<p>{{ reason }}.</p>{% endfor %}
+{% endif %}
+{% endblock %}
