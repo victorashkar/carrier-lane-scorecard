@@ -1,0 +1,70 @@
+{% extends "layout.html" %}
+{% block title %}Data{% endblock %}
+{% block main %}
+<section>
+  <h2>Loaded now</h2>
+  {% if counts %}
+  <table>
+    <thead><tr><th>Table</th><th class="num">Rows</th></tr></thead>
+    <tbody>
+      {% for table, rows in counts.items() %}
+      <tr><td>{{ table }}</td><td class="num">{{ rows }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p>Download:
+    {% for name in columns %}<a href="{{ url_for('data.download', name=name) }}">{{ name }}</a> {% endfor %}
+  </p>
+  {% else %}
+  <p>Nothing is loaded yet. Load the sample below, or upload your own files.</p>
+  {% endif %}
+</section>
+
+{% if counts %}
+<section>
+  <h2>Rejected rows: {{ rejects|length }}</h2>
+  {% if rejects %}
+  <p>These rows were left out of every figure. {% if rejects|length > rejects_shown %}The first {{ rejects_shown }} are shown.{% endif %}
+    <a href="{{ url_for('data.download', name='rejects.csv') }}">All of them as CSV</a></p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>File</th><th class="num">Line</th><th>Reason</th></tr></thead>
+    <tbody>
+      {% for reject in rejects[:rejects_shown] %}
+      <tr><td>{{ reject.file }}</td><td class="num">{{ reject.line }}</td><td>{{ reject.reason }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section>
+  <h2>Load the synthetic sample</h2>
+  <p>This replaces the loaded data. The same seed always gives the same data.</p>
+  <form method="post" action="{{ url_for('data.load_sample') }}">
+    <label>Shipments <input name="shipments" value="{{ request.form.get('shipments', 12000) }}" inputmode="numeric"></label>
+    <label>Seed <input name="seed" value="{{ request.form.get('seed', 7) }}" inputmode="numeric"></label>
+    <button>Load sample</button>
+  </form>
+</section>
+
+<section>
+  <h2>Upload CSV files</h2>
+  <p>Choose one or more files. They must have the names and columns listed here; files you leave out
+    stay as they are. If a file cannot be read, nothing changes.</p>
+  <form method="post" action="{{ url_for('data.upload') }}" enctype="multipart/form-data">
+    <label>CSV files <input type="file" name="files" multiple accept=".csv"></label>
+    <button>Upload</button>
+  </form>
+  <table>
+    <thead><tr><th>File</th><th>Columns</th></tr></thead>
+    <tbody>
+      {% for name, names in columns.items() %}
+      <tr><td>{{ name }}</td><td>{{ names|join(", ") }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

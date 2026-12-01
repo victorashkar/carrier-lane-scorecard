@@ -1,0 +1,49 @@
+"""The web pages: create_app() builds them around one workspace folder."""
+from flask import Flask, redirect, render_template, request, url_for
+from werkzeug.exceptions import HTTPException
+
+from ..money import format_usd
+from ..report import DATA_NOTE, percent
+from ..workspace import Workspace
+from . import data_page
+from .inputs import InputError
+
+MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+PAGES = [("data.index", "Data")]
+
+
+def create_app(folder="data"):
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+    app.config["WORKSPACE"] = Workspace(folder)
+    app.register_blueprint(data_page.pages)
+    app.jinja_env.filters.update(usd=format_usd, percent=percent)
+
+    @app.context_processor
+    def layout():
+        return {"pages": PAGES, "data_note": DATA_NOTE}
+
+    @app.get("/")
+    def home():
+        return redirect(url_for("data.index"))
+
+    @app.before_request
+    def same_site_only():
+        """A page on another site must not be able to change the loaded data."""
+        origin = request.headers.get("Origin")
+        if request.method == "POST" and origin and origin != request.host_url.rstrip("/"):
+            return render_template("error.html", message="request came from another site"), 403
+        return None
+
+    @app.errorhandler(InputError)
+    def wrong_input(error):
+        return render_template("error.html", message=str(error)), 400
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        messages = {404: "There is no such page.",
+                    413: f"The files are larger than {MAX_UPLOAD_BYTES // 1024 ** 2} MB."}
+        message = messages.get(error.code, error.description)
+        return render_template("error.html", message=message), error.code
+
+    return app

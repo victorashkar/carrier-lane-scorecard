@@ -1,0 +1,24 @@
+:root { --ink: #1c2128; --soft: #5b6470; --line: #dde1e6; --link: #1f5fae; --bad: #a3231b; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: #f7f8fa; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--line); }
+nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+a { color: var(--link); }
+nav a { text-decoration: none; }
+nav a[aria-current] { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--ink); }
+.note { margin: 0; padding: 4px 24px; font-size: 13px; color: var(--soft); background: #fff7df; }
+main { max-width: 1080px; margin: 0 auto; padding: 8px 24px 48px; }
+section { margin: 16px 0; padding: 8px 20px 16px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+h1 { font-size: 24px; margin: 16px 0 8px; }
+h2 { font-size: 17px; margin: 8px 0; }
+form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 8px 0 16px; }
+label { display: grid; gap: 2px; font-size: 13px; color: var(--soft); }
+input, select, button { font: inherit; padding: 5px 8px; border: 1px solid #b9c0c9; border-radius: 4px; background: #fff; color: var(--ink); }
+button { background: var(--link); border-color: var(--link); color: #fff; cursor: pointer; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 4px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--soft); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { max-height: 420px; overflow: auto; }
+.error { padding: 8px 12px; border-left: 4px solid var(--bad); background: #fdecea; }
+.soft { color: var(--soft); }
