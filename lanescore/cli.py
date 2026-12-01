@@ -12,16 +12,13 @@ from .kpi import GROUPS, on_time
 from .load import load_directory
 from .money import format_usd, to_cents
 from .reliability import LateRates
+from .report import percent, write_report
 from .stats import wilson_interval
 from .stops import Truck, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
 from .workdays import calendar_from, parse_date
 
-READS_DATABASE = {"kpi", "compare", "audit"}
-
-
-def percent(rate):
-    return "-" if rate is None else f"{rate:.1%}"
+READS_DATABASE = {"kpi", "compare", "audit", "report"}
 
 
 def table(header, rows):
@@ -59,10 +56,14 @@ def cmd_kpi(args, connection):
                  "days late", "open"], rows))
 
 
-def cmd_compare(args, connection):
-    results = compare_all(
+def run_comparison(args, connection):
+    return compare_all(
         connection, TariffBook(connection), LateRates(connection, args.as_of),
         calendar_from(connection), Settings(late_cost_cents=args.late_cost), args.as_of)
+
+
+def cmd_compare(args, connection):
+    results = run_comparison(args, connection)
     if args.lane:
         results = [r for r in results if f"{r.origin}-{r.dest}" == args.lane]
         if not results:
@@ -89,6 +90,13 @@ def cmd_audit(args, connection):
     for f in findings[:args.show]:
         print(f"  {f.invoice_id} {f.kind}: billed {format_usd(f.billed_cents)}, "
               f"expected {format_usd(f.expected_cents)}")
+
+
+def cmd_report(args, connection):
+    findings = audit_invoices(connection, TariffBook(connection))
+    for path in write_report(args.out, connection, run_comparison(args, connection),
+                             findings, args.as_of):
+        print(f"wrote {path}")
 
 
 def cmd_routes(args):
@@ -138,6 +146,12 @@ def build_parser():
     sub = add("audit", cmd_audit, "check invoices against tariffs")
     sub.add_argument("--tolerance", type=to_cents, default="1.00", help="USD")
     sub.add_argument("--show", type=int, default=5, help="findings to print")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("report", cmd_report, "write a Markdown report and a routing guide CSV")
+    sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
+    sub.add_argument("--as-of", type=iso_date, default="2025-12-31")
+    sub.add_argument("--out", default="out")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("routes", cmd_routes, "plan delivery stops")
