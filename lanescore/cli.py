@@ -56,7 +56,8 @@ def cmd_kpi(args, connection):
 def run_comparison(args, connection):
     return compare_all(
         connection, TariffBook(connection), LateRates(connection, args.as_of),
-        calendar_from(connection), Settings(late_cost_cents=args.late_cost), args.as_of)
+        calendar_from(connection), Settings(late_cost_cents=args.late_cost, cost_per_day_cents=args.cost_per_day),
+        args.as_of)
 
 
 def cmd_compare(args, connection):
@@ -127,6 +128,12 @@ def build_parser():
         sub.set_defaults(function=function)
         return sub
 
+    def add_late_costs(sub):
+        sub.add_argument("--late-cost", type=to_cents, default="150",
+                         help="USD per late delivery")
+        sub.add_argument("--cost-per-day", type=to_cents, default="0",
+                         help="USD for each calendar day a delivery is late")
+
     sub = add("generate", cmd_generate, "write a synthetic data set")
     sub.add_argument("--data", default="data")
     sub.add_argument("--shipments", type=int, default=12000)
@@ -143,7 +150,7 @@ def build_parser():
 
     sub = add("compare", cmd_compare, "best carrier per lane")
     sub.add_argument("--lane", help="show every carrier on one lane, such as CHI-DAL")
-    sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
+    add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
 
@@ -154,7 +161,7 @@ def build_parser():
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("report", cmd_report, "write a Markdown report and a routing guide CSV")
-    sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
+    add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--out", default="out")
     sub.add_argument("--db", default="data/freight.db")

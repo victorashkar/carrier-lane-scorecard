@@ -38,6 +38,28 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(self.compare(late_cost_cents=5000).best.carrier_id, "C1")
         self.assertEqual(self.compare(late_cost_cents=6000).best.carrier_id, "C2")
 
+    def test_cost_per_day_uses_the_days_late(self):
+        # $220 freight; one of two is 4 days late: + 0.5 x ($150 + 4 x $30) = $135.
+        add_rate(self.db, "C1", 2000)
+        add_shipment(self.db, "S1")
+        add_shipment(self.db, "S2", delivered="2025-03-10")
+        best = self.compare(cost_per_day_cents=3000).best
+        self.assertEqual(best.days_when_late, 4)
+        self.assertEqual(best.per_day_cost_cents, 6000)
+        self.assertEqual(best.risk_cost_cents, 35500)
+
+    def test_cost_per_day_can_prefer_frequent_short_delays(self):
+        # C1 is late twice as often, but by 1 day instead of 10.
+        add_rate(self.db, "C1", 2000)
+        add_rate(self.db, "C2", 2000)
+        for n, delivered in enumerate(["2025-03-07", "2025-03-07"]):
+            add_shipment(self.db, f"A{n}", carrier_id="C1", delivered=delivered)
+        for n, delivered in enumerate(["2025-03-16", "2025-03-06"]):
+            add_shipment(self.db, f"B{n}", carrier_id="C2", delivered=delivered)
+        self.assertEqual(self.compare(late_cost_cents=10000).best.carrier_id, "C2")
+        self.assertEqual(self.compare(late_cost_cents=0, cost_per_day_cents=10000)
+                         .best.carrier_id, "C1")
+
     def test_carrier_too_slow_for_the_promise_is_excluded(self):
         # Monday to Thursday allows three working days.
         add_rate(self.db, "C1", 2000, transit=4)

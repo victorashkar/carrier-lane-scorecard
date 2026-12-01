@@ -4,6 +4,7 @@ Every carrier prices the same basket of shipments, so the averages are like for
 like. The ranking then adds the expected cost of late deliveries:
 
     risk cost = average freight + late rate x cost of one late delivery
+    cost of one late delivery = flat amount + amount per day x average days when late
 """
 from dataclasses import dataclass
 from datetime import date
@@ -13,7 +14,8 @@ from .rating import NoPrice, quote
 
 @dataclass(frozen=True)
 class Settings:
-    late_cost_cents: int = 15000  # what one late delivery costs the shipper
+    late_cost_cents: int = 15000  # flat cost of one late delivery to the shipper
+    cost_per_day_cents: int = 0  # added for each calendar day it is late
     min_coverage: float = 0.80  # share of shipments a carrier must be able to price
     min_in_time: float = 0.95  # share its quoted transit must deliver by the promise
 
@@ -24,6 +26,13 @@ class Option:
     average_freight_cents: float
     late_rate: float
     risk_cost_cents: float
+    per_day_cost_cents: float = 0.0  # the part of risk cost that grows with days late
+    days_when_late: float = 1.0
+
+    @property
+    def cost_before_flat_cents(self):
+        """Everything except the flat cost of a late delivery."""
+        return self.average_freight_cents + self.per_day_cost_cents
 
 
 @dataclass(frozen=True)
@@ -89,8 +98,11 @@ def compare_lane(shipments, book, late_rates, calendar, origin, dest, settings=S
         for carrier_id in remaining:
             freight = sum(quotes[carrier_id][s].total_cents for s in basket) / len(basket)
             late_rate = late_rates.late_rate(carrier_id, origin, dest)
-            options.append(Option(carrier_id, freight, late_rate,
-                                  freight + late_rate * settings.late_cost_cents))
+            days = late_rates.days_when_late(carrier_id)
+            per_day = late_rate * days * settings.cost_per_day_cents
+            options.append(Option(
+                carrier_id, freight, late_rate,
+                freight + late_rate * settings.late_cost_cents + per_day, per_day, days))
     options.sort(key=lambda option: (option.risk_cost_cents, option.carrier_id))
     return LaneComparison(origin, dest, len(shipments), len(basket), tuple(options), excluded)
 

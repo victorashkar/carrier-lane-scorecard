@@ -25,6 +25,13 @@ STATUS_SQL = """
     WHERE ship_date <= :as_of
 """
 
+# Calendar days late so far; 0 for a shipment that is not late.
+DAYS_LATE_SQL = """
+    CASE WHEN status = 'LATE'
+         THEN julianday(MIN(COALESCE(delivered_date, :as_of), :as_of)) - julianday(promised_date)
+         ELSE 0 END
+"""
+
 GROUPS = {
     "carrier": "carrier_id",
     "lane": "origin || '-' || dest",
@@ -81,9 +88,7 @@ def on_time(connection, group_by, as_of):
                    AND COALESCE(pieces_delivered, 0) >= pieces_ordered) AS in_full,
                SUM(status = 'LATE' AND exception_code NOT IN ('WEATHER', 'CONSIGNEE'))
                    AS carrier_fault,
-               SUM(CASE WHEN status = 'LATE' THEN
-                   julianday(MIN(COALESCE(delivered_date, :as_of), :as_of))
-                   - julianday(promised_date) ELSE 0 END) AS late_days
+               SUM({DAYS_LATE_SQL}) AS late_days
         FROM ({STATUS_SQL})
         GROUP BY name ORDER BY name
     """

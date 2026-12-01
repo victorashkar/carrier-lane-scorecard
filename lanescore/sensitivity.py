@@ -1,7 +1,7 @@
 """How the best carrier on a lane changes with the cost of a late delivery.
 
-Risk cost is a straight line in the late cost: average freight is where it starts
-and the late rate is its slope. The best carrier is whichever line is lowest, so
+Risk cost is a straight line in the flat late cost: average freight, plus any
+per-day cost, is where it starts and the late rate is its slope. The best carrier is whichever line is lowest, so
 raising the late cost hands the lane from the cheapest carrier to more punctual
 ones, one crossing at a time.
 """
@@ -18,7 +18,7 @@ class Reign:
 
 def _crossing(current, other):
     """Late cost at which a dearer but more punctual carrier becomes as cheap."""
-    return ((other.average_freight_cents - current.average_freight_cents)
+    return ((other.cost_before_flat_cents - current.cost_before_flat_cents)
             / (current.late_rate - other.late_rate))
 
 
@@ -26,7 +26,7 @@ def best_by_late_cost(options):
     """Reigns in order of late cost, starting at zero. Empty without options."""
     if not options:
         return []
-    current = min(options, key=lambda o: (o.average_freight_cents, o.late_rate, o.carrier_id))
+    current = min(options, key=lambda o: (o.cost_before_flat_cents, o.late_rate, o.carrier_id))
     reigns = [Reign(0.0, current.carrier_id)]
     while True:
         punctual = [o for o in options if o.late_rate < current.late_rate]
