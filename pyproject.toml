@@ -2,7 +2,7 @@
 name = "carrier-lane-scorecard"
 version = "0.1.0"
 description = "Compare carrier rates per lane, measure on-time delivery and plan delivery stops."
-requires-python = ">=3.10"
+requires-python = ">=3.9"
 dependencies = []
 
 [tool.setuptools]

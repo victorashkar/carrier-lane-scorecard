@@ -1,0 +1,129 @@
+"""Read CSV files into SQLite, keeping good rows and explaining each bad one."""
+import csv
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+
+from .money import to_basis_points, to_cents
+from .workdays import parse_date
+
+
+@dataclass(frozen=True)
+class Reject:
+    file: str
+    line: int
+    reason: str
+
+
+def _text(value):
+    value = value.strip()
+    if not value:
+        raise ValueError("empty")
+    return value
+
+
+def _optional_text(value):
+    return value.strip()
+
+
+def _date(value):
+    return parse_date(value.strip()).isoformat()
+
+
+def _optional(parser):
+    return lambda value: parser(value) if value.strip() else None
+
+
+# file name -> (table, {CSV column: (table column, parser)}), in load order so
+# that carriers exist before the rows that reference them.
+FILES = {
+    "carriers.csv": ("carriers", {
+        "carrier_id": ("carrier_id", _text),
+        "name": ("name", _text),
+        "fuel_pct": ("fuel_bp", to_basis_points),
+        "min_density_lb_ft3": ("min_density", int),
+    }),
+    "accessorials.csv": ("accessorials", {
+        "carrier_id": ("carrier_id", _text),
+        "code": ("code", _text),
+        "charge_usd": ("charge_cents", to_cents),
+    }),
+    "rates.csv": ("rates", {
+        "carrier_id": ("carrier_id", _text),
+        "origin": ("origin", _text),
+        "dest": ("dest", _text),
+        "valid_from": ("valid_from", _date),
+        "valid_to": ("valid_to", _date),
+        "min_weight_lb": ("min_weight_lb", int),
+        "rate_per_cwt_usd": ("cents_per_cwt", to_cents),
+        "min_charge_usd": ("min_charge_cents", to_cents),
+        "transit_days": ("transit_days", int),
+    }),
+    "holidays.csv": ("holidays", {"day": ("day", _date)}),
+    "shipments.csv": ("shipments", {
+        "shipment_id": ("shipment_id", _text),
+        "carrier_id": ("carrier_id", _text),
+        "origin": ("origin", _text),
+        "dest": ("dest", _text),
+        "ship_date": ("ship_date", _date),
+        "promised_date": ("promised_date", _date),
+        "delivered_date": ("delivered_date", _optional(_date)),
+        "weight_lb": ("weight_lb", int),
+        "volume_ft3": ("volume_ft3", int),
+        "pieces_ordered": ("pieces_ordered", int),
+        "pieces_delivered": ("pieces_delivered", _optional(int)),
+        "accessorials": ("accessorials", _optional_text),
+        "exception_code": ("exception_code", _optional_text),
+    }),
+    "invoices.csv": ("invoices", {
+        "invoice_id": ("invoice_id", _text),
+        "shipment_id": ("shipment_id", _text),
+        "carrier_id": ("carrier_id", _text),
+        "billed_usd": ("billed_cents", to_cents),
+    }),
+}
+
+
+def _parse(row, columns):
+    values = []
+    for name, (_, parser) in columns.items():
+        raw = row[name]
+        if raw is None:
+            raise ValueError(f"{name}: missing")
+        try:
+            values.append(parser(raw))
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from None
+    return values
+
+
+def load_file(connection, path):
+    """Load one CSV. Returns (rows loaded, [Reject])."""
+    path = Path(path)
+    table, columns = FILES[path.name]
+    names = ", ".join(column for column, _ in columns.values())
+    marks = ", ".join("?" for _ in columns)
+    sql = f"INSERT INTO {table} ({names}) VALUES ({marks})"
+    loaded, rejects = 0, []
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        missing = set(columns) - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"{path.name} has no column {', '.join(sorted(missing))}")
+        for row in reader:
+            try:
+                connection.execute(sql, _parse(row, columns))
+                loaded += 1
+            except (ValueError, sqlite3.IntegrityError) as error:
+                rejects.append(Reject(path.name, reader.line_num, str(error)))
+    return loaded, rejects
+
+
+def load_directory(connection, directory):
+    """Load every known CSV in `directory`. Returns ({file: rows}, [Reject])."""
+    counts, rejects = {}, []
+    with connection:
+        for name in FILES:
+            counts[name], bad = load_file(connection, Path(directory) / name)
+            rejects += bad
+    return counts, rejects

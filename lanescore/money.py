@@ -27,3 +27,8 @@ def format_usd(cents):
 def divide_half_up(numerator, denominator):
     """Integer division that rounds halves up. For non-negative numerators."""
     return (2 * numerator + denominator) // (2 * denominator)
+
+
+def to_basis_points(text):
+    """A percentage such as '18.5' -> 1850."""
+    return to_cents(text)
