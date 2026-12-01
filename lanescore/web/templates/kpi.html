@@ -6,6 +6,7 @@
     {% for value, name in labels.items() %}<option value="{{ value }}"{% if value == by %} selected{% endif %}>{{ name }}</option>{% endfor %}
   </select></label>
   <label>Report date <input type="date" name="as_of" value="{{ as_of or '' }}"></label>
+  <label>Earliest delivery, days before promise <input name="early_days" value="{{ '' if early_days is none else early_days }}" placeholder="no limit" inputmode="numeric"></label>
   <button>Show</button>
 </form>
 {% if kpis %}
@@ -22,11 +23,12 @@
   <div class="scroll">
   <table>
     <thead><tr><th>{{ labels[by] }}</th><th class="num">Due</th><th class="num">On time</th><th class="num">95 % range</th>
-      <th class="num">On time in full</th><th class="num">Excl. excused</th><th class="num">Days late</th><th class="num">Lost</th><th class="num">Not due yet</th></tr></thead>
+      {% if early_days is not none %}<th class="num">In window</th>{% endif %}<th class="num">On time in full</th><th class="num">Excl. excused</th><th class="num">Days late</th><th class="num">Lost</th><th class="num">Not due yet</th></tr></thead>
     <tbody>
       {% for k in kpis %}
       <tr><td>{{ k.group }}</td><td class="num">{{ k.due }}</td><td class="num">{{ k.on_time_rate|percent }}</td>
         <td class="num">{% if k.due %}{{ k.on_time_range[0]|percent }} to {{ k.on_time_range[1]|percent }}{% else %}-{% endif %}</td>
+        {% if early_days is not none %}<td class="num">{{ k.in_window_rate|percent }}</td>{% endif %}
         <td class="num">{{ k.otif_rate|percent }}</td><td class="num">{{ k.carrier_on_time_rate|percent }}</td>
         <td class="num">{% if k.average_days_late is none %}-{% else %}{{ "%.1f"|format(k.average_days_late) }}{% endif %}</td>
         <td class="num">{{ k.lost }}</td><td class="num">{{ k.open }}</td></tr>
@@ -34,12 +36,13 @@
     </tbody>
   </table>
   </div>
-  <p><a href="{{ url_for('kpi.export', by=by, as_of=as_of) }}">Download as CSV</a></p>
+  <p><a href="{{ url_for('kpi.export', by=by, as_of=as_of, early_days=early_days) }}">Download as CSV</a></p>
 </section>
 <section>
   <h2>How to read it</h2>
   <p>A shipment is due once its promised date has passed. It is on time if it was delivered on or before that date,
     and late if it came afterwards or is still missing. "In full" also needs every ordered piece.
+    With an earliest delivery day, freight that came before it is outside the window and does not count as in full.
     "Excl. excused" leaves out late shipments with a weather or consignee reason. "Days late" is the average over late
     shipments, in calendar days. A shipment still missing {{ lost_after }} days after its promised date is presumed lost: it
     counts as late, but not in the average delay.</p>

@@ -44,13 +44,13 @@ def cmd_load(args):
 
 def cmd_kpi(args, connection):
     rows = []
-    for k in on_time(connection, args.by, args.as_of):
+    for k in on_time(connection, args.by, args.as_of, args.early_days):
         low, high = k.on_time_range or (None, None)
         late = k.average_days_late
         rows.append([k.group, k.due, percent(k.on_time_rate), f"{percent(low)}-{percent(high)}",
-                     percent(k.otif_rate), percent(k.carrier_on_time_rate),
+                     percent(k.in_window_rate), percent(k.otif_rate), percent(k.carrier_on_time_rate),
                      "-" if late is None else f"{late:.1f}", k.lost, k.open])
-    print(table([args.by, "due", "on time", "95% range", "OTIF", "excl. excused",
+    print(table([args.by, "due", "on time", "95% range", "in window", "OTIF", "excl. excused",
                  "days late", "lost", "not due"], rows))
 
 
@@ -150,6 +150,8 @@ def build_parser():
 
     sub = add("kpi", cmd_kpi, "on-time delivery KPIs")
     sub.add_argument("--by", choices=GROUPS, default="carrier")
+    sub.add_argument("--early-days", type=int,
+                     help="earliest allowed delivery, days before the promised date")
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
 

@@ -58,6 +58,21 @@ class ServiceDetailTests(KpiCase):
         kpi = self.overall()
         self.assertEqual((kpi.on_time_rate, kpi.otif_rate), (1.0, 0.5))
 
+    def test_delivery_window_counts_early_freight_as_a_miss(self):
+        add_shipment(self.db, "S1", delivered="2025-03-04")  # 2 days early
+        add_shipment(self.db, "S2", delivered="2025-03-05")  # 1 day early
+        add_shipment(self.db, "S3", delivered="2025-03-07")  # late
+        add_shipment(self.db, "S4", delivered="2025-03-06", received=3)
+
+        def window(early_days):
+            k = on_time(self.db, "all", "2025-12-31", early_days)[0]
+            return k.on_time_rate, k.in_window_rate, k.otif_rate
+
+        self.assertEqual(window(None), (0.75, 0.75, 0.5))
+        self.assertEqual(window(2), (0.75, 0.75, 0.5))
+        self.assertEqual(window(1), (0.75, 0.5, 0.25))
+        self.assertEqual(window(0), (0.75, 0.25, 0.0))
+
     def test_weather_is_excused_but_still_counts_as_late(self):
         add_shipment(self.db, "S1")
         add_shipment(self.db, "S2", delivered="2025-03-10", reason="WEATHER")

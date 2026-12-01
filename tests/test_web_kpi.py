@@ -25,6 +25,16 @@ class KpiPageTests(WebCase):
         self.assertEqual([r["carrier"] for r in rows], [f"C{n}" for n in range(1, 9)])
         self.assertEqual(sum(int(r["due"]) + int(r["not_due_yet"]) for r in rows), 500)
 
+    def test_delivery_window_adds_a_column_and_lowers_otif(self):
+        self.assertNotIn("In window", self.page("/kpi/"))
+        self.assertIn("In window", self.page("/kpi/", early_days="0"))
+
+        def otif(**query):
+            text = self.page("/kpi/export.csv", by="all", **query)
+            return float(next(csv.DictReader(io.StringIO(text)))["otif_rate"])
+
+        self.assertLess(otif(early_days="0"), otif())
+
     def test_date_before_the_first_shipment(self):
         self.assertIn("No shipments were shipped by 2020-01-01",
                       self.page("/kpi/", as_of="2020-01-01"))
