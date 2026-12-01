@@ -12,7 +12,6 @@ from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, to_cents
 from .reliability import LateRates
 from .report import percent, write_report
-from .stats import wilson_interval
 from .stops import Truck, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
 from .workdays import calendar_from, parse_date
@@ -45,7 +44,7 @@ def cmd_load(args):
 def cmd_kpi(args, connection):
     rows = []
     for k in on_time(connection, args.by, args.as_of):
-        low, high = wilson_interval(k.on_time, k.due) if k.due else (None, None)
+        low, high = k.on_time_range or (None, None)
         late = k.average_days_late
         rows.append([k.group, k.due, percent(k.on_time_rate), f"{percent(low)}-{percent(high)}",
                      percent(k.otif_rate), percent(k.carrier_on_time_rate),

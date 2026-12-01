@@ -1,0 +1,50 @@
+import csv
+import io
+import unittest
+
+from tests.web_case import WebCase
+
+
+class EmptyKpiPageTests(WebCase):
+    def test_without_data_the_page_says_what_to_do(self):
+        self.assertIn("Load it on the Data page", self.page("/kpi/", status=400))
+
+
+class KpiPageTests(WebCase):
+    sample_shipments = 500
+
+    def test_each_grouping_has_a_chart_and_a_table(self):
+        for by in ("carrier", "lane", "month", "carrier_lane", "all"):
+            with self.subTest(by):
+                text = self.page("/kpi/", by=by)
+                self.assertIn("<svg", text)
+                self.assertIn("On time in full", text)
+
+    def test_export_holds_every_group_and_its_counts_add_up(self):
+        rows = list(csv.DictReader(io.StringIO(self.page("/kpi/export.csv", by="carrier"))))
+        self.assertEqual([r["carrier"] for r in rows], [f"C{n}" for n in range(1, 9)])
+        self.assertEqual(sum(int(r["due"]) + int(r["not_due_yet"]) for r in rows), 500)
+
+    def test_date_before_the_first_shipment(self):
+        self.assertIn("No shipments were shipped by 2020-01-01",
+                      self.page("/kpi/", as_of="2020-01-01"))
+
+    def test_wrong_input_names_the_field(self):
+        self.assertIn("Report date: &#39;soon&#39; is not a date",
+                      self.page("/kpi/", status=400, as_of="soon"))
+        self.assertIn("Group by", self.page("/kpi/", status=400, by="colour"))
+
+
+class ShipmentlessTests(WebCase):
+    sample_shipments = 100
+
+    def test_files_with_headers_only(self):
+        folder = self.workspace.folder
+        self.workspace.load_uploads({
+            name: (folder / name).read_bytes().splitlines(True)[0]
+            for name in ("shipments.csv", "invoices.csv")})
+        self.assertIn("No shipments were shipped", self.page("/kpi/"))
+
+
+if __name__ == "__main__":
+    unittest.main()

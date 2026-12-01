@@ -11,6 +11,8 @@ ones, so the newest month would always look too good.
 """
 from dataclasses import dataclass
 
+from .stats import wilson_interval
+
 # :as_of is the report date. Nothing that happens after it can change a status.
 STATUS_SQL = """
     SELECT s.*,
@@ -45,6 +47,11 @@ class Kpi:
     @property
     def on_time_rate(self):
         return self.on_time / self.due if self.due else None
+
+    @property
+    def on_time_range(self):
+        """95 % range for the true on-time rate, or None without due shipments."""
+        return wilson_interval(self.on_time, self.due) if self.due else None
 
     @property
     def otif_rate(self):

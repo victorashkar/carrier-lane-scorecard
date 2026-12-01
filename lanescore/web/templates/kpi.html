@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+{% block title %}On-time delivery{% endblock %}
+{% block main %}
+<form>
+  <label>Group by <select name="by">
+    {% for value, name in labels.items() %}<option value="{{ value }}"{% if value == by %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></label>
+  <label>Report date <input type="date" name="as_of" value="{{ as_of or '' }}"></label>
+  <button>Show</button>
+</form>
+{% if kpis %}
+{% if chart %}
+<section>
+  <h2>Share of due shipments delivered by the promised date</h2>
+  <div class="scroll">{{ chart }}</div>
+  <p class="soft">The dot is the measured rate. The line is the range that holds the true rate with 95 % confidence:
+    few shipments give a long line. Two carriers whose lines overlap a lot may be equally good.</p>
+</section>
+{% endif %}
+<section>
+  <h2>Figures</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>{{ labels[by] }}</th><th class="num">Due</th><th class="num">On time</th><th class="num">95 % range</th>
+      <th class="num">On time in full</th><th class="num">Excl. excused</th><th class="num">Days late</th><th class="num">Not due yet</th></tr></thead>
+    <tbody>
+      {% for k in kpis %}
+      <tr><td>{{ k.group }}</td><td class="num">{{ k.due }}</td><td class="num">{{ k.on_time_rate|percent }}</td>
+        <td class="num">{% if k.due %}{{ k.on_time_range[0]|percent }} to {{ k.on_time_range[1]|percent }}{% else %}-{% endif %}</td>
+        <td class="num">{{ k.otif_rate|percent }}</td><td class="num">{{ k.carrier_on_time_rate|percent }}</td>
+        <td class="num">{% if k.average_days_late is none %}-{% else %}{{ "%.1f"|format(k.average_days_late) }}{% endif %}</td>
+        <td class="num">{{ k.open }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p><a href="{{ url_for('kpi.export', by=by, as_of=as_of) }}">Download as CSV</a></p>
+</section>
+<section>
+  <h2>How to read it</h2>
+  <p>A shipment is due once its promised date has passed. It is on time if it was delivered on or before that date,
+    and late if it came afterwards or is still missing. "In full" also needs every ordered piece.
+    "Excl. excused" leaves out late shipments with a weather or consignee reason. "Days late" is the average over late
+    shipments, in calendar days.</p>
+</section>
+{% else %}
+<p>No shipments were shipped by {{ as_of or "any date" }}.</p>
+{% endif %}
+{% endblock %}

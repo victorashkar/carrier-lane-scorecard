@@ -82,6 +82,14 @@ class ServiceDetailTests(KpiCase):
         kpi = self.overall()
         self.assertEqual((kpi.on_time_rate, kpi.otif_rate), (1.0, 0.0))
 
+    def test_range_needs_due_shipments(self):
+        add_shipment(self.db, "S1", delivered=None)
+        self.assertIsNone(self.overall("2025-03-06").on_time_range)
+        # Wilson for 0 of 1 with z = 1.96: the upper end is z^2 / (1 + z^2) = 0.7935
+        low, high = self.overall("2025-03-07").on_time_range
+        self.assertEqual(low, 0)
+        self.assertAlmostEqual(high, 0.7935, places=4)
+
 
 class LatestDateTests(KpiCase):
     def test_last_shipping_or_delivery_day(self):

@@ -1,4 +1,5 @@
 """Turn form text into values, or say which field is wrong."""
+from ..workdays import parse_date
 
 
 class InputError(ValueError):
@@ -16,3 +17,20 @@ def whole_number(form, name, label, default, low, high):
     if not low <= value <= high:
         raise InputError(f"{label}: must be from {low} to {high}, not {value}")
     return value
+
+
+def one_of(form, name, label, choices, default):
+    value = form.get(name, "").strip() or default
+    if value not in choices:
+        raise InputError(f"{label}: '{value}' is not one of {', '.join(choices)}")
+    return value
+
+
+def iso_date(form, name, label, default):
+    text = form.get(name, "").strip()
+    if not text:
+        return default
+    try:
+        return parse_date(text).isoformat()
+    except ValueError:
+        raise InputError(f"{label}: '{text}' is not a date such as 2025-12-31") from None
