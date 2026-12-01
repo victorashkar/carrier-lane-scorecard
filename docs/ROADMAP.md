@@ -5,37 +5,40 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. A web page for every command, so a user never has to open a terminal after
-   starting it: load data, KPIs, lanes, audit, stops. Wrong input gets a message.
-2. A quote page that prices one shipment with each carrier and shows every step.
-3. Loading that survives real spreadsheets: Excel's byte order mark, a missing
-   file, and a failed upload that must not destroy the data already loaded.
-4. On-time rules that differ by customer: a delivery window with an early limit,
-   because many receivers refuse or fine early freight as well as late freight.
-5. A late cost that can grow with each day late, next to the flat amount, and a
-   statement of when each is right.
-6. How firm a lane's choice is: the late cost at which the first choice changes.
-7. A cautious ranking for carriers with short histories, compared with the
-   blended one in the benchmark.
-8. A carrier scorecard with weights the user can change.
-9. A control chart per carrier, to tell a bad month from ordinary variation.
-10. The likely cause of each wrong invoice, so that a claim can be written.
-11. A worked example that a reader can check by hand, and a plain explanation of
-    every part.
+1. Award many lanes at once. Each lane is decided alone, so one carrier can win more
+   than it has trucks for. Needs capacity per carrier, a minimum share for a second
+   carrier, and a comparison with the lane-by-lane answer.
+2. Fuel surcharge from a weekly diesel price table instead of one percentage.
+3. Freight classes from density, negotiated discounts, and an absolute minimum charge;
+   compared with the flat per-cwt tariff used now.
+4. Recent shipments should count more in late rates. Test it on generated data with a
+   carrier that gets worse half way through the year.
+5. Upload of a new file adds to the old one instead of replacing it, so that a month
+   can be added to a year.
+6. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
+   filing deadline.
+7. A test of whether two carriers really differ in late rate, shown next to the ranking.
+8. Tender acceptance: a first choice that refuses loads is not a first choice.
+9. Delivery time windows, and moving stops between routes after the savings step.
+10. Downloads for the Months and Transit tables; a page with the benchmark results.
 
-## Later
+## Known weak points
 
-12. Fuel surcharge from a weekly diesel price table instead of one percentage.
-13. Freight classes from density, discounts, and an absolute minimum charge.
-14. Awarding many lanes at once under carrier capacity limits and a minimum
-    share for a second carrier.
-15. Line items on invoices (linehaul, fuel, fees) with a claim file per carrier.
-16. Delivery time windows and moving stops between routes.
-17. Tender acceptance: a first choice that refuses loads is not a first choice.
-18. Trend and season in late rates; older shipments should count less.
+- The audit replays causes one at a time; two mistakes on one bill stay unexplained.
+- Naming causes made the audit about four times slower (0.08 to 0.36 s for 11,906 invoices).
+- The control chart assumes independent shipments; a storm breaks that.
+- The generator has no trend, season or capacity, so the months it makes are calm and
+  the control chart rarely has anything to find in the sample.
+- Price index and late rates use only carriers with tariffs on a lane.
 
 ## Done
 
 - Weight-break pricing, tariffs by date, lane ranking on one shared basket
 - On-time and OTIF with a Wilson range; late rates blended with carrier history
 - Invoice audit, delivery stops, command line, benchmark against known truth
+- Web pages for every command, with uploads, charts, CSV export and input messages
+- Quote steps, lane explanations and break-even late cost
+- Delivery window, lost shipments, quoted transit against promise, control chart
+- Late cost per day; a cautious late rate, benchmarked and found worse
+- Likely billing error, claims per carrier, weighted scorecard
+- Worked example with tests; plain explanation of every part
