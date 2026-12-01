@@ -48,9 +48,9 @@ def cmd_kpi(args, connection):
         late = k.average_days_late
         rows.append([k.group, k.due, percent(k.on_time_rate), f"{percent(low)}-{percent(high)}",
                      percent(k.otif_rate), percent(k.carrier_on_time_rate),
-                     "-" if late is None else f"{late:.1f}", k.open])
+                     "-" if late is None else f"{late:.1f}", k.lost, k.open])
     print(table([args.by, "due", "on time", "95% range", "OTIF", "excl. excused",
-                 "days late", "not due"], rows))
+                 "days late", "lost", "not due"], rows))
 
 
 def run_comparison(args, connection):

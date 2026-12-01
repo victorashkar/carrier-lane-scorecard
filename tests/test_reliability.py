@@ -38,6 +38,16 @@ class LateRatesTests(unittest.TestCase):
         rates = LateRates(self.db, "2025-06-30", prior_weight=0)
         self.assertEqual(rates.history("C1", "CHI", "DAL"), (0, 1))
 
+    def test_days_when_late_blends_with_all_carriers(self):
+        add_shipment(self.db, "S1", carrier_id="C1", delivered="2025-03-08")  # 2 days
+        add_shipment(self.db, "S2", carrier_id="C2", delivered="2025-03-12")  # 6 days
+        add_shipment(self.db, "S3", carrier_id="C2", delivered=None)  # lost
+        # Overall average (2 + 6) / 2 = 4; one case of 2 days with weight 10: 42 / 11.
+        rates = LateRates(self.db, "2025-12-31", prior_weight=10)
+        self.assertAlmostEqual(rates.days_when_late("C1"), 42 / 11)
+        self.assertAlmostEqual(rates.days_when_late("C2"), 46 / 11)
+        self.assertEqual(rates.days_when_late("C9"), 4)
+
     def test_no_history_at_all(self):
         self.assertEqual(LateRates(self.db, "2025-12-31").late_rate("C1", "CHI", "DAL"), 0.5)
 

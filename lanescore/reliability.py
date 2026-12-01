@@ -1,8 +1,25 @@
 """Estimate how often a carrier will be late on a lane, and by how many days."""
-from collections import Counter
+from collections import defaultdict
+from dataclasses import dataclass
 
-from .kpi import DAYS_LATE_SQL, STATUS_SQL
+from .kpi import DAYS_LATE_SQL, LOST_SQL, STATUS_SQL
 from .stats import blended_rate
+
+
+@dataclass
+class _History:
+    """Counts over some group of shipments."""
+
+    late: int = 0
+    due: int = 0
+    late_days: float = 0.0
+    delayed: int = 0  # late but not lost, so late_days has a meaning
+
+    def add(self, row):
+        self.late += row["late"]
+        self.due += row["due"]
+        self.late_days += row["late_days"]
+        self.delayed += row["late"] - row["lost"]
 
 
 class LateRates:
@@ -18,40 +35,35 @@ class LateRates:
     def __init__(self, connection, as_of, prior_weight=10):
         self.prior_weight = prior_weight
         self._lane = {}
+        by_carrier = defaultdict(_History)
+        total = _History()
         query = f"""
             SELECT carrier_id, origin, dest,
                    SUM(status = 'LATE') AS late, SUM(status <> 'OPEN') AS due,
-                   SUM({DAYS_LATE_SQL}) AS late_days
+                   SUM({DAYS_LATE_SQL}) AS late_days, SUM({LOST_SQL}) AS lost
             FROM ({STATUS_SQL}) GROUP BY carrier_id, origin, dest
         """
-        carrier = {}
-        days = Counter()
-        total_late = total_due = 0
         for row in connection.execute(query, {"as_of": as_of}):
             self._lane[row["carrier_id"], row["origin"], row["dest"]] = row["late"], row["due"]
-            late, due = carrier.get(row["carrier_id"], (0, 0))
-            carrier[row["carrier_id"]] = late + row["late"], due + row["due"]
-            days[row["carrier_id"]] += row["late_days"]
-            total_late += row["late"]
-            total_due += row["due"]
+            by_carrier[row["carrier_id"]].add(row)
+            total.add(row)
         # With no history at all, assume late half of the time rather than never.
-        self.overall = total_late / total_due if total_due else 0.5
+        self.overall = total.late / total.due if total.due else 0.5
+        self.overall_days_when_late = total.late_days / total.delayed if total.delayed else 1.0
         self._carrier = {
-            name: blended_rate(late, due, self.overall, prior_weight)
-            for name, (late, due) in carrier.items()
+            name: blended_rate(h.late, h.due, self.overall, prior_weight)
+            for name, h in by_carrier.items()
         }
-
-        overall_days = sum(days.values()) / total_late if total_late else 1.0
         self._days_when_late = {
-            name: blended_rate(days[name], late, overall_days, prior_weight)
-            for name, (late, _) in carrier.items()
+            name: blended_rate(h.late_days, h.delayed, self.overall_days_when_late, prior_weight)
+            for name, h in by_carrier.items()
         }
-        self.overall_days_when_late = overall_days
 
     def days_when_late(self, carrier_id):
         """Average calendar days late over a carrier's late shipments on all lanes.
 
         One lane has too few late shipments to average, so there is no lane figure.
+        Shipments presumed lost are left out.
         """
         return self._days_when_late.get(carrier_id, self.overall_days_when_late)
 

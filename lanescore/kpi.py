@@ -25,9 +25,17 @@ STATUS_SQL = """
     WHERE ship_date <= :as_of
 """
 
-# Calendar days late so far; 0 for a shipment that is not late.
-DAYS_LATE_SQL = """
-    CASE WHEN status = 'LATE'
+# A shipment still undelivered this long after its promised date is presumed lost. It
+# stays late, but is left out of the average delay: it is a claim, not a 200-day delay.
+LOST_AFTER_DAYS = 30
+LOST_SQL = f"""
+    (status = 'LATE' AND COALESCE(delivered_date, '9999-12-31') > :as_of
+     AND julianday(:as_of) - julianday(promised_date) > {LOST_AFTER_DAYS})
+"""
+
+# Calendar days late so far; 0 for a shipment that is not late, or lost.
+DAYS_LATE_SQL = f"""
+    CASE WHEN status = 'LATE' AND NOT {LOST_SQL}
          THEN julianday(MIN(COALESCE(delivered_date, :as_of), :as_of)) - julianday(promised_date)
          ELSE 0 END
 """
@@ -49,7 +57,8 @@ class Kpi:
     open: int
     in_full: int  # on time with every ordered piece; an unrecorded count is not in full
     carrier_fault: int  # late shipments that are not excused by weather or consignee
-    late_days: int  # total calendar days late over all late shipments
+    late_days: int  # total calendar days late over the late shipments that are not lost
+    lost: int  # late shipments presumed lost
 
     @property
     def on_time_rate(self):
@@ -73,7 +82,7 @@ class Kpi:
 
     @property
     def average_days_late(self):
-        late = self.due - self.on_time
+        late = self.due - self.on_time - self.lost
         return self.late_days / late if late else None
 
 
@@ -88,13 +97,14 @@ def on_time(connection, group_by, as_of):
                    AND COALESCE(pieces_delivered, 0) >= pieces_ordered) AS in_full,
                SUM(status = 'LATE' AND exception_code NOT IN ('WEATHER', 'CONSIGNEE'))
                    AS carrier_fault,
-               SUM({DAYS_LATE_SQL}) AS late_days
+               SUM({DAYS_LATE_SQL}) AS late_days,
+               SUM({LOST_SQL}) AS lost
         FROM ({STATUS_SQL})
         GROUP BY name ORDER BY name
     """
     return [
         Kpi(row["name"], row["due"], row["on_time"], row["still_open"], row["in_full"],
-            row["carrier_fault"], int(row["late_days"]))
+            row["carrier_fault"], int(row["late_days"]), row["lost"])
         for row in connection.execute(query, {"as_of": as_of})
     ]
 

@@ -1,7 +1,7 @@
 """On-time delivery by carrier, lane or month."""
 from flask import Blueprint, render_template, request
 
-from ..kpi import GROUPS, latest_date, on_time
+from ..kpi import GROUPS, LOST_AFTER_DAYS, latest_date, on_time
 from ..report import percent
 from .charts import rate_ranges
 from .export import csv_download
@@ -31,7 +31,7 @@ def index():
          f"{percent(k.on_time_range[0])} to {percent(k.on_time_range[1])}")
         for k in due])
     return render_template("kpi.html", by=by, as_of=as_of, kpis=kpis, labels=LABELS,
-                           chart=chart if due else None)
+                           chart=chart if due else None, lost_after=LOST_AFTER_DAYS)
 
 
 @pages.get("/export.csv")
@@ -41,7 +41,8 @@ def export():
     for k in kpis:
         low, high = k.on_time_range or ("", "")
         rows.append([k.group, k.due, k.on_time, k.on_time_rate, low, high, k.otif_rate,
-                     k.carrier_on_time_rate, k.average_days_late, k.open])
+                     k.carrier_on_time_rate, k.average_days_late, k.lost, k.open])
     return csv_download(f"on_time_by_{by}_{as_of}.csv", [
         by, "due", "on_time", "on_time_rate", "range_low", "range_high", "otif_rate",
-        "rate_excluding_excused", "average_days_late", "not_due_yet"], rows)
+        "rate_excluding_excused", "average_days_late", "presumed_lost",
+        "not_due_yet"], rows)

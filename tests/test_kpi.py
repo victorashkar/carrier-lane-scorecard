@@ -72,6 +72,15 @@ class ServiceDetailTests(KpiCase):
         add_shipment(self.db, "S3")
         self.assertEqual(self.overall("2025-03-10").average_days_late, 3)
 
+    def test_lost_shipment_is_late_but_not_in_the_average_delay(self):
+        add_shipment(self.db, "S1", delivered="2025-03-08")  # 2 days late
+        add_shipment(self.db, "S2", delivered=None)
+        thirty_days_on = self.overall("2025-04-05")
+        self.assertEqual((thirty_days_on.lost, thirty_days_on.average_days_late), (0, 16))
+        day_after = self.overall("2025-04-06")
+        self.assertEqual((day_after.lost, day_after.average_days_late), (1, 2))
+        self.assertEqual(day_after.on_time_rate, 0)
+
     def test_no_late_shipments(self):
         add_shipment(self.db, "S1")
         self.assertIsNone(self.overall().average_days_late)
