@@ -10,12 +10,23 @@ logistics questions:
 3. **Invoice audit:** which freight bills differ from the agreed tariff?
 4. **Delivery stops:** in what order should trucks visit one day of stops?
 
-It uses only the Python standard library (3.9 or newer) and SQLite.
+It has a web interface and a command line. The calculations use only the Python standard
+library (3.9 or newer) and SQLite; the web pages use Flask.
 
 **All data is synthetic.** `lanescore/generate.py` makes it from a random seed. The
 carrier names are invented, and no number here describes a real company.
 
 ## Run it
+
+```
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m lanescore serve            # then open http://127.0.0.1:8000
+```
+
+Press "Load sample" on the Data page to start. The server listens on this computer only
+and has no accounts; it is a single-user tool. Files are kept in the folder `data/`.
+
+The same results on the command line, without Flask:
 
 ```
 python3 -m lanescore generate                  # write synthetic CSV files to data/
@@ -31,8 +42,10 @@ python3 -m unittest                            # tests
 python3 benchmark.py                           # measurements
 ```
 
+The tests need Flask for the web pages; run them with `.venv/bin/python -m unittest`.
+
 `compare` and `report` take `--late-cost` (USD per late delivery, default 150). `kpi`,
-`compare` and `report` take `--as-of` (report date, default 2025-12-31).
+`compare` and `report` take `--as-of` (report date, default the last day in the data).
 
 Example, from the default data set:
 

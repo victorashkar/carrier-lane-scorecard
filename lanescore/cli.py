@@ -107,6 +107,14 @@ def cmd_routes(args):
     print(f"total {total_km(routes):.1f} km")
 
 
+def cmd_serve(args):
+    try:
+        from .web import create_app
+    except ModuleNotFoundError as error:
+        raise ValueError(f"{error}; run 'pip install -r requirements.txt' first") from None
+    create_app(args.data).run(host="127.0.0.1", port=args.port)
+
+
 def iso_date(text):
     return parse_date(text).isoformat()
 
@@ -155,6 +163,10 @@ def build_parser():
     sub = add("routes", cmd_routes, "plan delivery stops")
     sub.add_argument("--stops", default="data/stops.csv")
     sub.add_argument("--capacity", type=int, default=12000, help="truck limit in lb")
+
+    sub = add("serve", cmd_serve, "open the web pages on this computer")
+    sub.add_argument("--data", default="data")
+    sub.add_argument("--port", type=int, default=8000)
     return parser
 
 
