@@ -1,0 +1,72 @@
+"""Freight invoice audit: recompute every charge from the tariff and compare."""
+from collections import Counter
+from dataclasses import dataclass
+
+from .rating import NoPrice, quote
+
+
+@dataclass(frozen=True)
+class Finding:
+    invoice_id: str
+    kind: str  # OVERCHARGE, UNDERCHARGE, DUPLICATE, NO_SHIPMENT, WRONG_CARRIER, NO_TARIFF
+    billed_cents: int
+    expected_cents: int  # what should have been paid for this invoice
+
+    @property
+    def difference_cents(self):
+        return self.billed_cents - self.expected_cents
+
+
+def audit_invoices(connection, book, tolerance_cents=100):
+    """Findings in invoice order. Differences up to the tolerance are accepted."""
+    query = """
+        SELECT i.invoice_id, i.carrier_id AS billed_by, i.billed_cents, s.*
+        FROM invoices i LEFT JOIN shipments s USING (shipment_id)
+        ORDER BY i.invoice_id
+    """
+    findings = []
+    already_billed = set()
+    for row in connection.execute(query):
+        if row["shipment_id"] is None or row["carrier_id"] is None:
+            kind, expected = "NO_SHIPMENT", 0
+        elif row["billed_by"] != row["carrier_id"]:
+            kind, expected = "WRONG_CARRIER", 0
+        elif row["shipment_id"] in already_billed:
+            kind, expected = "DUPLICATE", 0
+        else:
+            already_billed.add(row["shipment_id"])
+            expected = _expected_cents(row, book)
+            kind = _amount_kind(row["billed_cents"], expected, tolerance_cents)
+        if kind:
+            findings.append(Finding(row["invoice_id"], kind, row["billed_cents"], expected or 0))
+    return findings
+
+
+def _expected_cents(row, book):
+    tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
+    if tariff is None:
+        return None
+    codes = [c for c in row["accessorials"].split(";") if c]
+    try:
+        return quote(tariff, row["weight_lb"], row["volume_ft3"], codes).total_cents
+    except NoPrice:
+        return None
+
+
+def _amount_kind(billed, expected, tolerance):
+    if expected is None:
+        return "NO_TARIFF"
+    if billed > expected + tolerance:
+        return "OVERCHARGE"
+    if billed < expected - tolerance:
+        return "UNDERCHARGE"
+    return None
+
+
+def summarise(findings):
+    """{kind: (count, net cents billed above what was expected)}"""
+    counts, cents = Counter(), Counter()
+    for finding in findings:
+        counts[finding.kind] += 1
+        cents[finding.kind] += finding.difference_cents
+    return {kind: (counts[kind], cents[kind]) for kind in sorted(counts)}
