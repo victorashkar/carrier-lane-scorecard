@@ -1,0 +1,89 @@
+"""Invoices that differ from the tariff, and the correct price of one of them."""
+from flask import Blueprint, render_template, request
+
+from ..audit import audit_invoices, claims_by_carrier, summarise
+from ..explain import usd
+from ..money import format_usd
+from ..quote_steps import quote_steps
+from ..rating import NoPrice
+from ..tariffs import TariffBook
+from .charts import stacked_bars
+from .export import csv_download
+from .inputs import InputError, money, one_of
+from .store import open_data
+
+pages = Blueprint("audit", __name__, url_prefix="/audit")
+SHOWN = 200
+MEANING = {
+    "OVERCHARGE": "billed above the tariff",
+    "UNDERCHARGE": "billed below the tariff",
+    "DUPLICATE": "this shipment was already billed",
+    "WRONG_CARRIER": "billed by a carrier that did not move the shipment",
+    "NO_SHIPMENT": "names a shipment that is not in the data",
+    "NO_TARIFF": "no tariff to check it against",
+}
+ALL = "ALL"
+
+
+def _findings():
+    """(tolerance, kind filter, every finding, the findings that pass the filter)"""
+    tolerance = money(request.args, "tolerance", "Tolerance", 100, 1000_00)
+    kind = one_of(request.args, "kind", "Finding", [ALL, *MEANING], ALL)
+    with open_data() as connection:
+        findings = audit_invoices(connection, TariffBook(connection), tolerance)
+        billed = connection.execute(
+            "SELECT COUNT(*), COALESCE(SUM(billed_cents), 0) FROM invoices").fetchone()
+    return {"tolerance": tolerance, "kind": kind, "all": findings, "billed": tuple(billed),
+            "chosen": [f for f in findings if kind in (ALL, f.kind)]}
+
+
+@pages.get("/")
+def index():
+    result = _findings()
+    claims = claims_by_carrier(result["all"])
+    chart = stacked_bars("Claims by carrier", ("overcharges", "bills not owed"), [
+        (carrier_id, over, not_owed) for carrier_id, (over, not_owed) in claims.items()], usd)
+    return render_template(
+        "audit.html", result=result, summary=summarise(result["all"]), meaning=MEANING,
+        kinds=[ALL, *MEANING], chart=chart if claims else None, shown=SHOWN)
+
+
+@pages.get("/export.csv")
+def export():
+    result = _findings()
+    return csv_download("invoice_findings.csv", [
+        "invoice_id", "shipment_id", "carrier_id", "finding", "billed_usd", "expected_usd",
+        "difference_usd", "likely_cause"], [
+        (f.invoice_id, f.shipment_id, f.carrier_id, f.kind, format_usd(f.billed_cents),
+         "" if f.expected_cents is None else format_usd(f.expected_cents),
+         format_usd(f.difference_cents), f.cause) for f in result["chosen"]])
+
+
+@pages.get("/<invoice_id>")
+def invoice(invoice_id):
+    with open_data() as connection:
+        row = connection.execute(
+            "SELECT i.invoice_id, i.shipment_id AS billed_for, i.carrier_id AS billed_by, "
+            "i.billed_cents, s.* FROM invoices i LEFT JOIN shipments s USING (shipment_id) "
+            "WHERE i.invoice_id = ?", (invoice_id,)).fetchone()
+        if row is None:
+            raise InputError(f"there is no invoice {invoice_id}")
+        book = TariffBook(connection)
+        finding = {f.invoice_id: f for f in audit_invoices(connection, book)}.get(invoice_id)
+        steps, problem = _correct_price(row, book)
+    return render_template("invoice.html", row=row, finding=finding, meaning=MEANING,
+                           steps=steps, problem=problem)
+
+
+def _correct_price(row, book):
+    """(steps, None), or (None, why there is no price)."""
+    if row["carrier_id"] is None:
+        return None, f"Shipment {row['billed_for']} is not in the data."
+    tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
+    if tariff is None:
+        return None, "The carrier has no tariff on this lane and date."
+    codes = [c for c in row["accessorials"].split(";") if c]
+    try:
+        return quote_steps(tariff, row["weight_lb"], row["volume_ft3"], codes), None
+    except NoPrice as reason:
+        return None, f"{reason}."

@@ -1,0 +1,57 @@
+import csv
+import io
+import unittest
+
+from tests.web_case import WebCase
+
+
+class AuditPageTests(WebCase):
+    sample_shipments = 1000
+
+    def rows(self, **query):
+        return list(csv.DictReader(io.StringIO(self.page("/audit/export.csv", **query))))
+
+    def test_export_agrees_with_the_planted_errors(self):
+        planted = csv.DictReader(io.StringIO(
+            (self.workspace.folder / "truth_invoices.csv").read_text()))
+        self.assertEqual({r["invoice_id"]: r["difference_usd"] for r in self.rows(tolerance="0")},
+                         {r["invoice_id"]: r["difference_usd"] for r in planted})
+
+    def test_filter_and_tolerance(self):
+        duplicates = self.rows(kind="DUPLICATE")
+        self.assertEqual({r["finding"] for r in duplicates}, {"DUPLICATE"})
+        self.assertLess(len(duplicates), len(self.rows()))
+        self.assertLess(len(self.rows(tolerance="20")), len(self.rows()))
+
+    def test_page_and_invoice_detail(self):
+        text = self.page("/audit/")
+        self.assertIn("Amount to claim back", text)
+        finding = self.rows(kind="OVERCHARGE")[0]
+        detail = self.page("/audit/" + finding["invoice_id"])
+        self.assertIn(finding["billed_usd"], detail)
+        self.assertIn(finding["expected_usd"], detail)
+        self.assertIn("Likely cause: " + finding["likely_cause"], detail)
+
+    def test_wrong_input(self):
+        self.assertIn("Tolerance", self.page("/audit/", status=400, tolerance="-5"))
+        self.assertIn("Finding", self.page("/audit/", status=400, kind="ODD"))
+        self.assertIn("no invoice X1", self.page("/audit/X1", status=400))
+
+
+class OddInvoiceTests(WebCase):
+    sample_shipments = 100
+
+    def test_unknown_shipment_and_missing_tariff(self):
+        folder = self.workspace.folder
+        rates = (folder / "rates.csv").read_bytes().splitlines(True)[0]
+        shipment = (folder / "shipments.csv").read_text().splitlines()[1].split(",")
+        bills = ("invoice_id,shipment_id,carrier_id,billed_usd\nI1,S999,C1,10.00\n"
+                 f"I2,{shipment[0]},{shipment[1]},10.00\n")
+        self.workspace.load_uploads({"rates.csv": rates, "invoices.csv": bills.encode()})
+        self.assertIn("unknown", self.page("/audit/"))
+        self.assertIn("S999 is not in the data", self.page("/audit/I1"))
+        self.assertIn("no tariff on this lane", self.page("/audit/I2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

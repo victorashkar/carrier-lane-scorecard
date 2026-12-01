@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% block title %}Invoice audit{% endblock %}
+{% block main %}
+<form>
+  <label>Tolerance, USD <input name="tolerance" value="{{ result.tolerance|usd }}" inputmode="decimal"></label>
+  <label>Finding <select name="kind">{% for name in kinds %}<option{% if name == result.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <button>Audit</button>
+</form>
+<p>{{ result.billed[0] }} invoices for ${{ result.billed[1]|usd }} were checked; {{ result.all|length }} need attention.</p>
+{% if summary %}
+<section>
+  <h2>Findings by kind</h2>
+  <table>
+    <thead><tr><th>Finding</th><th>Meaning</th><th class="num">Invoices</th><th class="num">Net USD above what is due</th></tr></thead>
+    <tbody>{% for kind, (count, cents) in summary.items() %}
+      <tr><td>{{ kind }}</td><td>{{ meaning[kind] }}</td><td class="num">{{ count }}</td><td class="num">{{ cents|usd }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if chart %}
+<section>
+  <h2>Amount to claim back from each carrier</h2>
+  {{ chart }}
+  <p class="soft">"Bills not owed" are duplicates, bills from the wrong carrier and bills for unknown shipments. Undercharges are not set against claims.</p>
+</section>
+{% endif %}
+<section>
+  <h2>Invoices</h2>
+  <p>{% if result.chosen|length > shown %}The first {{ shown }} of {{ result.chosen|length }} are shown. {% endif %}
+    <a href="{{ url_for('audit.export', tolerance=result.tolerance|usd, kind=result.kind) }}">Download all {{ result.chosen|length }} as CSV</a></p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Invoice</th><th>Carrier</th><th>Finding</th><th class="num">Billed</th><th class="num">Expected</th><th class="num">Difference</th><th>Likely cause</th></tr></thead>
+    <tbody>{% for f in result.chosen[:shown] %}
+      <tr><td><a href="{{ url_for('audit.invoice', invoice_id=f.invoice_id) }}">{{ f.invoice_id }}</a></td><td>{{ f.carrier_id }}</td><td>{{ f.kind }}</td>
+        <td class="num">{{ f.billed_cents|usd }}</td><td class="num">{% if f.expected_cents is none %}unknown{% else %}{{ f.expected_cents|usd }}{% endif %}</td>
+        <td class="num">{{ f.difference_cents|usd }}</td><td>{{ f.cause }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="soft">A likely cause is named when one known billing error gives the billed amount to the cent. It is a question to ask the carrier, not a proof.</p>
+</section>
+{% endif %}
+{% endblock %}

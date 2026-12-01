@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.audit import audit_invoices, summarise
+from lanescore.audit import audit_invoices, claims_by_carrier, summarise
 from lanescore.tariffs import TariffBook
 from tests.helpers import add_rate, add_shipment, make_db
 
@@ -63,6 +63,16 @@ class AuditTests(unittest.TestCase):
         self.bill("I3", 22000)
         findings = audit_invoices(self.db, TariffBook(self.db))
         self.assertEqual(summarise(findings), {"DUPLICATE": (2, 44000), "OVERCHARGE": (1, 1000)})
+
+    def test_claims_leave_out_undercharges(self):
+        add_shipment(self.db, "S2")
+        add_shipment(self.db, "S3")
+        self.bill("I1", 23000)  # 1000 over
+        self.bill("I2", 22000)  # duplicate
+        self.bill("I3", 21000, shipment="S2")  # 1000 under
+        self.bill("I4", 22000, shipment="S3", carrier="C2")  # not C2's shipment
+        findings = audit_invoices(self.db, TariffBook(self.db))
+        self.assertEqual(claims_by_carrier(findings), {"C1": (1000, 22000), "C2": (0, 22000)})
 
 
 if __name__ == "__main__":

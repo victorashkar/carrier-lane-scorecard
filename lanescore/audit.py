@@ -10,6 +10,8 @@ from .rating import NoPrice, quote
 @dataclass(frozen=True)
 class Finding:
     invoice_id: str
+    shipment_id: str
+    carrier_id: str  # who sent the invoice
     kind: str  # OVERCHARGE, UNDERCHARGE, DUPLICATE, NO_SHIPMENT, WRONG_CARRIER, NO_TARIFF
     billed_cents: int
     expected_cents: Optional[int]  # what should be paid; None if no tariff says
@@ -26,7 +28,8 @@ class Finding:
 def audit_invoices(connection, book, tolerance_cents=100):
     """Findings in invoice order. Differences up to the tolerance are accepted."""
     query = """
-        SELECT i.invoice_id, i.carrier_id AS billed_by, i.billed_cents, s.*
+        SELECT i.invoice_id, i.shipment_id AS billed_for, i.carrier_id AS billed_by,
+               i.billed_cents, s.*
         FROM invoices i LEFT JOIN shipments s USING (shipment_id)
         ORDER BY i.invoice_id
     """
@@ -53,7 +56,8 @@ def audit_invoices(connection, book, tolerance_cents=100):
                     row["weight_lb"], row["volume_ft3"], codes)
         if kind:
             findings.append(Finding(
-                row["invoice_id"], kind, row["billed_cents"], expected, cause))
+                row["invoice_id"], row["billed_for"], row["billed_by"], kind,
+                row["billed_cents"], expected, cause))
     return findings
 
 
@@ -83,3 +87,17 @@ def summarise(findings):
         counts[finding.kind] += 1
         cents[finding.kind] += finding.difference_cents
     return {kind: (counts[kind], cents[kind]) for kind in sorted(counts)}
+
+
+def claims_by_carrier(findings):
+    """{carrier: (overcharges, other bills not owed)} in cents, for claims to each carrier."""
+    claims = {}
+    for finding in findings:
+        if finding.difference_cents > 0:
+            over, not_owed = claims.get(finding.carrier_id, (0, 0))
+            if finding.kind == "OVERCHARGE":
+                over += finding.difference_cents
+            else:
+                not_owed += finding.difference_cents
+            claims[finding.carrier_id] = over, not_owed
+    return dict(sorted(claims.items()))
