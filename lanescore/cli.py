@@ -53,7 +53,7 @@ def cmd_kpi(args, connection):
                      percent(k.otif_rate), percent(k.carrier_on_time_rate),
                      "-" if late is None else f"{late:.1f}", k.open])
     print(table([args.by, "due", "on time", "95% range", "OTIF", "excl. excused",
-                 "days late", "open"], rows))
+                 "days late", "not due"], rows))
 
 
 def run_comparison(args, connection):

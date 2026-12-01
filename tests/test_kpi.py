@@ -28,6 +28,14 @@ class OnTimeTests(KpiCase):
         day_after = self.overall("2025-03-07")
         self.assertEqual((day_after.due, day_after.on_time, day_after.open), (1, 0, 0))
 
+    def test_early_arrival_is_not_counted_before_its_promised_date(self):
+        # Counting S1 but not the equally undecided S2 would show 100 %.
+        add_shipment(self.db, "S1", delivered="2025-03-04")
+        add_shipment(self.db, "S2", delivered=None)
+        kpi = self.overall("2025-03-05")
+        self.assertEqual((kpi.due, kpi.open), (0, 2))
+        self.assertEqual(self.overall("2025-03-07").on_time_rate, 0.5)
+
     def test_report_date_hides_later_events(self):
         add_shipment(self.db, "S1", delivered="2025-03-05")
         self.assertEqual(self.overall("2025-03-04").open, 1)

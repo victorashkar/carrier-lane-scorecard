@@ -1,20 +1,23 @@
 """On-time delivery KPIs.
 
 Every shipment gets one status on the report date:
+  OPEN     its promised date has not passed yet; left out of every percentage
   ON_TIME  delivered on or before the promised date
-  LATE     delivered after it, or still missing although it has passed
-  OPEN     not delivered yet and not due yet; left out of every percentage
+  LATE     delivered after it, or still missing
+
+Shipments that arrive before a promised date in the future stay OPEN as well.
+Counting them at once would add the early arrivals of a month but not its late
+ones, so the newest month would always look too good.
 """
 from dataclasses import dataclass
 
-# :as_of is the report date. A delivery after it is not known yet.
+# :as_of is the report date. Nothing that happens after it can change a status.
 STATUS_SQL = """
     SELECT s.*,
            CASE
-             WHEN delivered_date <= :as_of AND delivered_date <= promised_date THEN 'ON_TIME'
-             WHEN delivered_date <= :as_of THEN 'LATE'
-             WHEN promised_date < :as_of THEN 'LATE'
-             ELSE 'OPEN'
+             WHEN promised_date >= :as_of THEN 'OPEN'
+             WHEN delivered_date <= promised_date THEN 'ON_TIME'
+             ELSE 'LATE'
            END AS status
     FROM shipments s
     WHERE ship_date <= :as_of

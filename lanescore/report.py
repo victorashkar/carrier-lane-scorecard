@@ -56,7 +56,7 @@ def write_report(folder, connection, comparisons, findings, as_of):
                          ("On-time delivery by promised month", "month")):
         parts.append(f"## {title}")
         parts.append(markdown_table(
-            [group, "due", "on time", "OTIF", "excl. excused", "open"],
+            [group, "due", "on time", "OTIF", "excl. excused", "not due"],
             [[k.group, k.due, percent(k.on_time_rate), percent(k.otif_rate),
               percent(k.carrier_on_time_rate), k.open]
              for k in on_time(connection, group, as_of)]))
