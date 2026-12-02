@@ -1,18 +1,20 @@
 # carrier-lane-scorecard
 
-A Python tool that reads shipment, tariff and invoice CSV files and answers six
+A Python tool that reads shipment, tariff and invoice CSV files and answers seven
 logistics questions:
 
 1. **Carrier rate comparison:** which carrier is the best choice on each lane
    (origin-destination pair) once late deliveries are given a cost?
 2. **Lane award:** how should all lanes be shared out when each carrier can take only
    so many shipments a week?
-3. **Discount offers:** would a carrier's discount off a class-based base tariff have
+3. **Tender acceptance:** in what order should a lane's loads be offered when carriers
+   refuse some of them?
+4. **Discount offers:** would a carrier's discount off a class-based base tariff have
    cost less than its own tariff on the same shipments?
-4. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
+5. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
    time in full (OTIF)?
-5. **Invoice audit:** which freight bills differ from the agreed tariff?
-6. **Delivery stops:** in what order should trucks visit one day of stops?
+6. **Invoice audit:** which freight bills differ from the agreed tariff?
+7. **Delivery stops:** in what order should trucks visit one day of stops?
 
 It has a web interface and a command line. The calculations use only the Python standard
 library (3.9 or newer) and SQLite; the web pages use Flask.
@@ -29,11 +31,13 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 Press "Load sample" on the Data page to start. The server listens on this computer only
 and has no accounts; it is a single-user tool. Files are kept in the folder `data/`.
-Six files are optional: `capacity.csv` (shipments a week per carrier, for the Award
-page), `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the week's
-diesel price instead of a fixed percentage), `base_rates.csv` with `discounts.csv`
-(a base tariff by freight class and each carrier's discount off it, for the Offers
-page), and `invoice_lines.csv` (the linehaul, fuel and fee lines of each bill). An upload can replace a file or add its rows below the loaded ones.
+Seven files are optional: `capacity.csv` (shipments a week per carrier, for the Award
+page), `tenders.csv` (every load offered to a carrier and whether it took it, for the
+Tenders page), `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the
+week's diesel price instead of a fixed percentage), `base_rates.csv` with
+`discounts.csv` (a base tariff by freight class and each carrier's discount off it,
+for the Offers page), and `invoice_lines.csv` (the linehaul, fuel and fee lines of
+each bill). An upload can replace a file or add its rows below the loaded ones.
 
 The same calculations on the command line, without Flask:
 
@@ -45,6 +49,7 @@ python3 -m lanescore transit                   # carriers against their own tran
 python3 -m lanescore compare                   # best carrier on every lane
 python3 -m lanescore compare --lane ATL-CLT    # every carrier on one lane, and why
 python3 -m lanescore award --backup-share 10  # all lanes at once within capacity
+python3 -m lanescore tenders                   # routing guides that count refusals
 python3 -m lanescore offers --carrier C4       # a discount offer against the own tariff
 python3 -m lanescore audit
 python3 -m lanescore routes
@@ -89,6 +94,7 @@ On this lane C1 was late 15 of 52 times and C5 15 of 58. If both were equally pu
 | Transit | the promised date against the carrier's own quoted transit time |
 | Lanes | best carrier per lane; each lane explains its ranking and its break-even late cost |
 | Award | all lanes at once within carrier capacity: three methods, load per carrier, reason per lane |
+| Tenders | share of tenders each carrier accepts, and each lane's routing guide once refusals cost money |
 | Quote | price one shipment with every carrier and show each step, also under each discount offer |
 | Offers | a carrier's discount offer against its own tariff by freight class; the terms can be changed |
 | Invoice audit | wrong bills and their cause, line by line where bills list charges; claims per carrier with the date to file them by |
@@ -118,6 +124,9 @@ flowchart LR
     L --> C
     C --> E[sensitivity.py, explain.py<br>break-even and reasons]
     C --> AW[award.py + flow.py<br>all lanes within capacity]
+    D --> TA[acceptance.py, tender.py<br>lane_guides.py: routing guides]
+    C --> TA
+    TA --> O
     AW --> O
     T --> A[audit.py, invoice_lines.py<br>billing_error.py, claims.py]
     K --> S[scorecard.py]
@@ -141,9 +150,9 @@ cost among the carriers that were not excluded.
 Python 3.9.6, Darwin arm64
 
 Speed (12,000 shipments, seed 101)
-  load CSV to SQLite       55496 rows in 0.22 s
-  compare carriers         40 lanes, 202 carrier-lane pairs in 0.69 s
-  audit invoices           11914 invoices in 0.30 s
+  load CSV to SQLite       71026 rows in 0.28 s
+  compare carriers         40 lanes, 202 carrier-lane pairs in 0.67 s
+  audit invoices           11914 invoices in 0.28 s
 
 Late-rate error in percentage points, mean of 5 seeds
   prior weight        0       2       5      10      20
@@ -199,10 +208,10 @@ Likely cause of wrong invoices, same data
 Awarding all lanes within capacity, 12,000 shipments, mean of 5 seeds
   capacity  kept for   lane by lane    limits   regret above   unassigned   cheapest
             2nd        over limits     cost     cheapest       regret/cheapest  takes
-      100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      9 ms
+      100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      8 ms
       100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     17 ms
        90%       0%            35.0%  $   6.67  $       0.42       269.8 /  0.0      9 ms
-       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     19 ms
+       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     18 ms
   Costs are USD per shipment. Unassigned shipments found no carrier with room.
 
 Discount offers (66 % to 72 % off the base tariff) against each carrier's own
@@ -212,6 +221,13 @@ tariff, 12,000 shipments, 5 seeds x 8 carriers
   8 to 15 lb/ft3            41%                 69.9%       12 of 40
   under 8 lb/ft3            18%                 74.7%        0 of 40
   all shipments            100%                 69.4%       15 of 40
+
+Routing guides when carriers refuse tenders, mean of 5 seeds; a refusal
+costs $40, spot is 30 % above the lowest risk cost; USD a load
+                 by risk cost   refusals counted   with true acceptance   first choice changed
+    1500 ships        370.72             369.53                 369.21                  25% of lanes
+    4000 ships        366.24             365.09                 364.74                  26% of lanes
+   12000 ships        361.28             360.17                 359.97                  24% of lanes
 
 Control chart, 2000 simulated years of 100 shipments a month, late rate 20 %
   rules in use                   steady carrier flagged   20 % to 30 % in July:
@@ -240,6 +256,11 @@ What this shows:
   highest of all. With 1,500 shipments they were noisier and picked a little worse.
 - The cautious late rate picks worse than blended at every size: it avoids good carriers
   with a short record on the lane.
+- Counting refusals changed the first carrier on about a quarter of the lanes and saved
+  about $1.10 a load against ordering by risk cost alone, judged with the true
+  acceptance rates. Estimated acceptance came within $0.20 to $0.35 of a guide built on
+  the true rates. The gain is small because most first choices accept most loads; it
+  grows with the cost of a refusal.
 - A discount off a class tariff suits dense freight. On shipments of 15 lb/ft3 and more
   every offer beat the carrier's own tariff; under 8 lb/ft3 none did, because the class
   tariff charges light freight far more per pound than a minimum density does. Over the
@@ -277,6 +298,9 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 - The award counts shipments, not weight or trucks, and assumes the next period ships
   what the last one did. A carrier's price and service do not change with the volume
   it is given.
+- A refusal is given one cost, whatever the lane or the day. Acceptance is taken to be
+  the same all year and not to depend on how much freight a carrier is given; in
+  practice carriers refuse more when the market is tight.
 - The late cost is a number the user gives; the program cannot know it. Days late are
   averaged over all of a carrier's lanes.
 - Scorecard floors, targets and default weights are judgements, not industry standards.

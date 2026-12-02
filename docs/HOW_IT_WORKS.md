@@ -172,6 +172,38 @@ on all lanes.
 starts, the late rate is how steep it is. The cheapest carrier wins at zero and more
 punctual ones take over at the crossings.
 
+## Tender acceptance (`acceptance.py`, `tender.py`, `lane_guides.py`)
+
+A **routing guide** lists the carriers of a lane in order. A load is offered
+(**tendered**) to the first; if it refuses, to the second, and if all refuse, it goes
+to the **spot market** at a higher price. A refusal is not free: someone offers the
+load again and it leaves later. The user gives that cost (40 dollars by default) and
+the spot price, as a percentage above the lane's lowest risk cost.
+
+`tenders.csv` lists every tender and the answer. A carrier's share of accepted tenders
+on a lane is blended with its share on all lanes, as for late rates.
+
+The cheapest order is not "cheapest risk cost first". Each carrier is ranked by
+
+    risk cost + refusal cost / share of tenders accepted
+
+With a refusal cost of 40, a carrier that takes half its tenders adds 40 / 0.5 = 80
+to its figure, one that takes 95 % adds 42. Where this comes from: swap two
+neighbours in the guide and work out which order costs less on average; the
+difference has the same sign as the difference of these figures. So no swap can
+improve a guide sorted by them. `tests/test_tender.py` also tries every order and
+every subset of carriers on random cases. A carrier whose
+figure is above spot price + refusal cost is never worth asking, because the spot
+market always takes the load.
+
+| order | use it when |
+|---|---|
+| by risk cost | every carrier takes nearly every load, or refusals cost nothing |
+| by risk cost + refusal cost / acceptance | carriers refuse loads, the usual case |
+
+In the benchmark this changed the first carrier on a quarter of the lanes and saved
+about a dollar a load; the saving grows with the refusal cost.
+
 ## Awarding all lanes at once (`award.py`, `flow.py`, `award_explain.py`)
 
 Choosing each lane on its own can give one carrier more freight than it has trucks.

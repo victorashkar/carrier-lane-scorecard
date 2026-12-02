@@ -5,12 +5,13 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Tender acceptance: a first choice that refuses loads is not a first choice.
-2. Delivery time windows, and moving stops between routes after the savings step.
-3. Award by weight or truckloads instead of shipments, with capacity per lane.
-4. A page with the benchmark results.
-5. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
+1. Delivery time windows, and moving stops between routes after the savings step.
+2. Award by weight or truckloads instead of shipments, with capacity per lane.
+3. A page with the benchmark results.
+4. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
    and give the base tariff dates.
+5. Acceptance that changes with the season and with the volume a carrier is given, and
+   the award and the routing guide worked out together.
 
 ## Known weak points
 
@@ -19,6 +20,7 @@ matters. Finished items move to the bottom.
 - A bill with only a total is explained by replaying one mistake at a time; two
   mistakes on such a bill stay unexplained. Bills with lines do not have this problem.
 - Claims count the filing window from delivery; there is no invoice date.
+- The award ignores refusals, and the routing guide ignores capacity.
 - The control chart assumes independent shipments; a storm breaks that. It finds only
   about a third of rises from 20 % to 30 % late within six months.
 - Apart from one carrier that gets worse in July, the generator has no trend or season,
@@ -50,5 +52,7 @@ matters. Finished items move to the bottom.
 - Freight class from density, discount offers off a base tariff with an absolute
   minimum and FAK, compared with the carrier's own tariff by class, with the
   break-even discount
+- Tender acceptance per carrier and lane; routing guides ordered by risk cost plus
+  refusal cost over acceptance, proved cheapest and benchmarked
 - Invoice lines checked against the tariff's linehaul, fuel and fees; claims per
   carrier with a filing deadline and a claim file
