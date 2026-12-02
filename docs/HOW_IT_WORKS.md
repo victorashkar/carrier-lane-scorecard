@@ -76,7 +76,10 @@ from the true rate. The **control chart** compares each month with
 average +/- 3 x sqrt(average x (1 - average) / shipments). Months inside are ordinary
 variation. Months outside, or eight in a row on one side, deserve a question. It
 assumes that shipments are late independently of each other; a storm that delays
-fifty at once breaks that, and the chart then signals more than it should.
+fifty at once breaks that, and the chart then signals more than it should. It is
+also slow to see a lasting change: in the sample, C2 is late far more often from July,
+yet six months above the average is too short a run and no single month is outside
+the limits. The recent late rate (below) reacts to such a change.
 
 ## Choosing a carrier (`compare.py`, `reliability.py`, `sensitivity.py`, `explain.py`)
 
@@ -196,7 +199,8 @@ stretches of a route if that makes it shorter, which removes crossings.
 ## The web pages (`web/`)
 
 Each page reads its inputs from the address, computes, and fills a template, so a
-result can be bookmarked. `inputs.py` turns text into values or says which field is
+result can be bookmarked. An upload either replaces a file or, with the box ticked,
+adds its rows below the loaded ones; the header must then match. `inputs.py` turns text into values or says which field is
 wrong. Charts are drawn on the server as SVG and need no JavaScript; hover over a mark
 for its numbers. Nothing is stored between requests except the files in the data folder.
 
