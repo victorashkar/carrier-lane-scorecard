@@ -74,12 +74,16 @@ late, but one lost shipment would otherwise add hundreds of days to the average 
 The **95 % range** (Wilson) shows how far a percentage from a few shipments can be
 from the true rate. The **control chart** compares each month with
 average +/- 3 x sqrt(average x (1 - average) / shipments). Months inside are ordinary
-variation. Months outside, or eight in a row on one side, deserve a question. It
-assumes that shipments are late independently of each other; a storm that delays
-fifty at once breaks that, and the chart then signals more than it should. It is
-also slow to see a lasting change: in the sample, C2 is late far more often from July,
-yet six months above the average is too short a run and no single month is outside
-the limits. The recent late rate (below) reacts to such a change.
+variation. A month outside deserves a question, and so does a shift that shows in a
+few months at once (the Western Electric rules): 2 of the last 3 months more than two
+standard errors to one side, 4 of the last 5 more than one, or eight in a row on one
+side. It assumes that shipments are late independently of each other; a storm that
+delays fifty at once breaks that, and the chart then signals more than it should.
+
+In the sample, C2 is late far more often from July. No single month is outside the
+limits and six months above average is too short a run; the shift rules flag it in
+November. The price of more rules is more false alarms: C4, which never changes,
+trips the 4-of-5 rule in July. The recent late rate (below) also follows a change.
 
 ## Choosing a carrier (`compare.py`, `reliability.py`, `sensitivity.py`, `explain.py`)
 

@@ -39,6 +39,25 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(found[6:8], ["", "8 months in a row above average"])
         self.assertEqual(found[14:], ["", "8 months in a row below average"])
 
+    def test_shift_in_two_of_three_months(self):
+        # Average 160 / 800 = 20 %, one standard error sqrt(0.16 / 100) = 4 points, so
+        # 11 % and 29 % are 2.25 standard errors out but inside the 3-error limits.
+        found = signals([(name, 100, late) for name, late in zip(
+            "abcdefgh", (20, 11, 11, 20, 20, 29, 20, 29))])
+        self.assertEqual(found, [
+            "", "", "2 of the last 3 months more than 2 standard errors below average",
+            "", "", "", "", "2 of the last 3 months more than 2 standard errors above average"])
+
+    def test_shift_in_four_of_five_months(self):
+        # Average 19.4 %, one standard error 3.95 points: 26 % is 1.67 errors above.
+        lates = (14, 14, 14, 14, 14, 26, 26, 20, 26, 26)
+        found = signals([(f"m{n}", 100, late) for n, late in enumerate(lates)])
+        self.assertEqual(found[-1], "4 of the last 5 months more than 1 standard error "
+                                    "above average")
+        self.assertEqual(found[4], "4 of the last 5 months more than 1 standard error "
+                                   "below average")  # 14 % is 1.37 errors below
+        self.assertEqual(found[-2], "")  # 3 of 5 so far
+
     def test_tiny_months_are_not_judged(self):
         self.assertEqual(signals([("a", 4, 0), ("b", 4, 4)]), ["", ""])
 

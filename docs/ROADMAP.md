@@ -11,11 +11,8 @@ matters. Finished items move to the bottom.
    filing deadline.
 3. Tender acceptance: a first choice that refuses loads is not a first choice.
 4. Delivery time windows, and moving stops between routes after the savings step.
-5. The control chart's run rule needs eight months; a rule for a shift in the last few
-   months (or the recent late rate shown on the Months page) would catch a change like
-   C2's sooner.
-6. Award by weight or truckloads instead of shipments, with capacity per lane.
-7. A page with the benchmark results.
+5. Award by weight or truckloads instead of shipments, with capacity per lane.
+6. A page with the benchmark results.
 
 ## Known weak points
 
@@ -23,7 +20,8 @@ matters. Finished items move to the bottom.
   season; a carrier's capacity on one lane is not limited separately.
 - The audit replays causes one at a time; two mistakes on one bill stay unexplained.
 - Naming causes made the audit about four times slower (0.40 s for 11,914 invoices).
-- The control chart assumes independent shipments; a storm breaks that.
+- The control chart assumes independent shipments; a storm breaks that. Its false-alarm
+  rate with all four rules has not been measured.
 - Apart from one carrier that gets worse in July, the generator has no trend or season,
   so the control chart has little to find in the sample.
 - The half-life of 91 days is a judgement; the benchmark tried only that one.
@@ -47,3 +45,4 @@ matters. Finished items move to the bottom.
 - Recent late rate (half-life 91 days), tested on a carrier that gets worse in July
 - Fisher's exact test of whether the first and another carrier really differ
 - Uploads that add rows to the loaded files; CSV downloads for Months and Transit
+- Shift rules on the control chart (2 of 3 beyond two errors, 4 of 5 beyond one)

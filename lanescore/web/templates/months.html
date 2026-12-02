@@ -11,8 +11,10 @@
   <h2>{{ carrier }}: {{ average|percent }} late on average</h2>
   {{ chart }}
   <p class="soft">The dashed lines are the limits within which a month normally stays if nothing has changed: the average plus or minus
-    three standard errors. Months with few shipments have wider limits. A month outside them, or {{ run_length }} months in a row on one
-    side of the average, is worth a question to the carrier. Other ups and downs are not.</p>
+    three standard errors. Months with few shipments have wider limits. A month outside them, 2 of the last 3 months more than two
+    standard errors to one side, 4 of the last 5 more than one, or {{ run_length }} months in a row on one side of the average,
+    is worth a question to the carrier. Other ups and downs are not. Even a carrier that never changes trips one of these rules now
+    and then.</p>
   <table>
     <thead><tr><th>Promised month</th><th class="num">Due</th><th class="num">Late</th><th class="num">Late rate</th><th class="num">Limits</th><th>Signal</th></tr></thead>
     <tbody>{% for m in months %}
