@@ -3,8 +3,9 @@ import unittest
 
 from lanescore.award import (
     LaneDemand, by_regret, cheapest, demands_from, lane_by_lane, limits_for,
-    most_for_one_carrier)
+    most_for_one_carrier, weekly_capacity, weeks_of_history)
 from lanescore.compare import LaneComparison, Option
+from tests.helpers import add_shipment, make_db
 
 # Two lanes that both want carrier A, which can take only 10 shipments.
 #   lane 1: 10 shipments, A $100, B $130   (losing A costs $30 each)
@@ -70,6 +71,17 @@ class HandCheckedTests(unittest.TestCase):
         comparison = LaneComparison("X", "Y", 9, 8, (Option("A", 100.0, 0.1, 115.5),), {})
         self.assertEqual(demands_from([comparison, LaneComparison("X", "Z", 2, 0, (), {})]),
                          [LaneDemand("X", "Y", 9, {"A": 116})])
+
+    def test_capacity_and_period_come_from_the_database(self):
+        connection = make_db()
+        self.addCleanup(connection.close)
+        self.assertEqual(weeks_of_history(connection, "2025-12-31"), 0.0)
+        connection.execute("INSERT INTO capacity VALUES ('C1', 12)")
+        add_shipment(connection, "S1", shipped="2025-03-03", promised="2025-03-06")
+        add_shipment(connection, "S2", shipped="2025-03-17", promised="2025-03-20",
+                     delivered="2025-03-20")
+        self.assertEqual(weekly_capacity(connection), {"C1": 12})
+        self.assertEqual(weeks_of_history(connection, "2025-03-16"), 2.0)  # 3 to 16 March
 
 
 class InvariantTests(unittest.TestCase):

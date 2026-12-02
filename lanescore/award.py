@@ -13,11 +13,10 @@ Three ways to award, from simplest to best:
   cheapest      the lowest total risk cost that keeps every limit (min-cost flow)
 """
 from dataclasses import dataclass, field
+from datetime import date
 from math import ceil, floor
 
 from .flow import FlowNetwork
-
-METHODS = ("lane by lane", "regret", "cheapest")
 
 
 @dataclass(frozen=True)
@@ -151,3 +150,18 @@ def cheapest(demands, limits, backup_share=0.0):
         if short:
             unassigned[demand.lane] = short
     return Award("cheapest", shipments, unassigned)
+
+
+def weekly_capacity(connection):
+    """{carrier_id: shipments per week} from the optional capacity file."""
+    return {row["carrier_id"]: row["shipments_per_week"]
+            for row in connection.execute("SELECT * FROM capacity")}
+
+
+def weeks_of_history(connection, as_of):
+    """Length of the period whose shipments are awarded again: first ship date to as_of."""
+    first = connection.execute("SELECT MIN(ship_date) FROM shipments WHERE ship_date <= ?",
+                               (as_of,)).fetchone()[0]
+    if first is None:
+        return 0.0
+    return ((date.fromisoformat(as_of) - date.fromisoformat(first)).days + 1) / 7
