@@ -10,7 +10,7 @@ Times are minutes after the truck leaves the terminal. A truck that arrives befo
 a stop opens waits; one that would arrive after it closes cannot take that order.
 """
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import hypot, isfinite
 from pathlib import Path
 from typing import Optional
@@ -171,6 +171,16 @@ def plan(stops, truck=Truck()):
 
 def total_km(routes):
     return sum(route_km(route) for route in routes)
+
+
+def plan_ignoring_windows(stops, truck=Truck()):
+    """(routes planned as if no stop had a window, the stops those routes reach late).
+
+    Shows what the windows cost in distance and what ignoring them would break."""
+    free = {s.stop_id: replace(s, open_min=0, close_min=None) for s in stops}
+    real = {s.stop_id: s for s in stops}
+    routes = [[real[s.stop_id] for s in route] for route in plan(list(free.values()), truck)]
+    return routes, [s for route in routes for s in late_stops(route, truck)]
 
 
 def _window(row):

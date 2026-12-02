@@ -14,6 +14,17 @@ class StopsPageTests(WebCase):
         rows = list(csv.DictReader(io.StringIO(self.page("/stops/export.csv"))))
         self.assertEqual(sorted(r["stop_id"] for r in rows), [f"T{n:02d}" for n in range(1, 41)])
 
+    def test_schedule_keeps_every_window(self):
+        rows = list(csv.DictReader(io.StringIO(self.page("/stops/export.csv"))))
+        windowed = [r for r in rows if r["close_min"]]
+        self.assertGreater(len(windowed), 5)
+        for row in windowed:
+            self.assertLessEqual(float(row["arrive_min"]), int(row["close_min"]))
+            self.assertAlmostEqual(float(row["wait_min"]),
+                                   max(0, int(row["open_min"]) - float(row["arrive_min"])),
+                                   delta=0.06)
+        self.assertIn("take deliveries only in a window", self.page("/stops/"))
+
     def test_smaller_truck_needs_more_routes(self):
         def routes(**query):
             rows = csv.DictReader(io.StringIO(self.page("/stops/export.csv", **query)))
