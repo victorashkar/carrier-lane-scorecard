@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from lanescore import db
+from lanescore.class_tariff import read_offers
 from lanescore.fuel import read_fuel
 from lanescore.generate import delay_days, generate, true_late_probability
 from lanescore.load import load_file
@@ -56,6 +57,21 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual({c: t.surcharge_bp(3600) for c, t in schedules.items()}, fixed)
         self.assertEqual(prices.on("2025-01-01")[0], "2024-12-30")  # the week of 1 January
         self.assertEqual(prices.on("2025-12-31")[0], "2025-12-29")
+
+    def test_base_tariff_covers_every_lane_and_class(self):
+        folder = self.folder(shipments=10)
+        connection = db.create()
+        self.addCleanup(connection.close)
+        for name in ("carriers.csv", "rates.csv", "base_rates.csv", "discounts.csv"):
+            self.assertEqual(load_file(connection, folder / name)[1], [])
+        base, offers = read_offers(connection)
+        lanes = set(connection.execute("SELECT DISTINCT origin, dest FROM rates").fetchall())
+        self.assertEqual(set(base), {tuple(lane) for lane in lanes})
+        for tariff in base.values():
+            class_100 = tariff.breaks_by_class["100"][0].cents_per_cwt
+            self.assertLess(tariff.breaks_by_class["70"][0].cents_per_cwt, class_100)
+            self.assertGreater(tariff.breaks_by_class["175"][0].cents_per_cwt, class_100)
+        self.assertEqual(sorted(offers), [f"C{n}" for n in range(1, 9)])
 
     def test_true_probability_matches_simulation(self):
         rng = random.Random(1)

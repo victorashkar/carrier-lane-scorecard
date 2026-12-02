@@ -50,6 +50,28 @@ CREATE TABLE diesel_prices (
     mills      INTEGER NOT NULL CHECK (mills > 0)
 );
 
+-- A published base tariff that discount offers refer to: a rate per 100 lb for each
+-- lane, freight class and weight break. Optional.
+CREATE TABLE base_rates (
+    origin           TEXT NOT NULL,
+    dest             TEXT NOT NULL,
+    freight_class    TEXT NOT NULL,
+    min_weight_lb    INTEGER NOT NULL CHECK (min_weight_lb >= 0),
+    cents_per_cwt    INTEGER NOT NULL CHECK (cents_per_cwt > 0),
+    min_charge_cents INTEGER NOT NULL CHECK (min_charge_cents >= 0),
+    PRIMARY KEY (origin, dest, freight_class, min_weight_lb)
+);
+
+-- A carrier's offer of a discount off the base tariff. Optional.
+CREATE TABLE discount_offers (
+    carrier_id         TEXT PRIMARY KEY REFERENCES carriers,
+    discount_bp        INTEGER NOT NULL CHECK (discount_bp BETWEEN 0 AND 10000),
+    absolute_min_cents INTEGER NOT NULL CHECK (absolute_min_cents >= 0),
+    fak_class          TEXT,
+    fak_up_to          TEXT,
+    CHECK ((fak_class IS NULL) = (fak_up_to IS NULL))
+);
+
 CREATE TABLE holidays (day TEXT PRIMARY KEY);
 
 CREATE TABLE shipments (

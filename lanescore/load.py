@@ -4,6 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+from .freight_class import check_class
 from .money import to_basis_points, to_cents, to_mills
 from .workdays import parse_date
 
@@ -74,6 +75,21 @@ FILES = {
         "week_start": ("week_start", _date),
         "usd_per_gallon": ("mills", to_mills),
     }),
+    "base_rates.csv": ("base_rates", {
+        "origin": ("origin", _text),
+        "dest": ("dest", _text),
+        "freight_class": ("freight_class", check_class),
+        "min_weight_lb": ("min_weight_lb", int),
+        "rate_per_cwt_usd": ("cents_per_cwt", to_cents),
+        "min_charge_usd": ("min_charge_cents", to_cents),
+    }),
+    "discounts.csv": ("discount_offers", {
+        "carrier_id": ("carrier_id", _text),
+        "discount_pct": ("discount_bp", to_basis_points),
+        "absolute_min_usd": ("absolute_min_cents", to_cents),
+        "fak_class": ("fak_class", _optional(check_class)),
+        "fak_up_to_class": ("fak_up_to", _optional(check_class)),
+    }),
     "holidays.csv": ("holidays", {"day": ("day", _date)}),
     "shipments.csv": ("shipments", {
         "shipment_id": ("shipment_id", _text),
@@ -99,9 +115,11 @@ FILES = {
 }
 
 
-# Without these files the rest still works: no capacity file means no limits, and
-# without a fuel table or diesel prices the carrier's fixed fuel percentage applies.
-OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv"}
+# Without these files the rest still works: no capacity file means no limits,
+# without a fuel table or diesel prices the carrier's fixed fuel percentage applies,
+# and without a base tariff and discounts there are no offers to compare.
+OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv", "base_rates.csv",
+            "discounts.csv"}
 
 
 def _parse(row, columns):

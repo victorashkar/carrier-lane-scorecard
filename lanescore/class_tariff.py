@@ -13,12 +13,13 @@ and give a large discount off it. The steps on an invoice are:
 Without the AMC a 70 % discount would cut the base minimum charge too, and small
 shipments would be carried for almost nothing.
 """
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Optional
 
 from .freight_class import CLASSES, freight_class
 from .money import divide_half_up
-from .rating import NoPrice, rate_at_each_break
+from .rating import NoPrice, RateBreak, rate_at_each_break
 
 
 @dataclass(frozen=True)
@@ -78,3 +79,22 @@ def class_linehaul(base, offer, weight_lb, volume_ft3):
     discount = divide_half_up(gross * offer.discount_bp, 10000)
     return ClassPrice(density_class, rated_class, rated_lb, gross, discount,
                       max(gross - discount, offer.absolute_min_cents))
+
+
+def read_offers(connection):
+    """({(origin, dest): BaseTariff}, {carrier_id: DiscountOffer}) from the database."""
+    groups = defaultdict(lambda: defaultdict(list))
+    minimum = {}
+    for row in connection.execute(
+            "SELECT * FROM base_rates ORDER BY origin, dest, freight_class, min_weight_lb"):
+        lane = row["origin"], row["dest"]
+        groups[lane][row["freight_class"]].append(
+            RateBreak(row["min_weight_lb"], row["cents_per_cwt"]))
+        minimum.setdefault(lane, row["min_charge_cents"])
+    base = {lane: BaseTariff({c: tuple(b) for c, b in classes.items()}, minimum[lane])
+            for lane, classes in groups.items()}
+    offers = {row["carrier_id"]: DiscountOffer(row["carrier_id"], row["discount_bp"],
+                                               row["absolute_min_cents"], row["fak_class"],
+                                               row["fak_up_to"])
+              for row in connection.execute("SELECT * FROM discount_offers")}
+    return base, offers

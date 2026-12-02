@@ -49,6 +49,18 @@ FUEL_STEP_PCT = {"C1": "0.25", "C2": "0.20", "C3": "0.30", "C4": "0.25",
 # of history makes it look better than it now is. The truth file holds its new rate.
 WORSE_FROM = date(2025, 7, 1)
 WORSENS = {"C2": 2.5}
+# A base tariff by freight class, as a share of the lane's class 100 rate, and each
+# carrier's offer of a discount off it: (discount %, absolute minimum USD). C4 also
+# offers to rate everything up to class 100 as class 70 (FAK). Drawn with their own
+# random stream, like diesel prices.
+CLASS_SHARE = {"50": 0.54, "55": 0.58, "60": 0.62, "65": 0.66, "70": 0.71, "85": 0.82,
+               "92.5": 0.90, "100": 1.00, "125": 1.22, "175": 1.65, "250": 2.25,
+               "300": 2.70, "400": 3.50}
+BASE_MARKUP = 3.3  # class 100 in the base tariff against an average carrier's own rate
+OFFERS = {"C1": ("71.5", "95.00"), "C2": ("70.0", "105.00"), "C3": ("69.0", "110.00"),
+          "C4": ("68.0", "115.00"), "C5": ("72.0", "90.00"), "C6": ("66.0", "125.00"),
+          "C7": ("70.5", "100.00"), "C8": ("69.5", "110.00")}
+FAK = {"C4": ("70", "100")}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
@@ -138,6 +150,24 @@ def make_rates(lanes, folder):
     write_csv(folder / "rates.csv", [
         "carrier_id", "origin", "dest", "valid_from", "valid_to", "min_weight_lb",
         "rate_per_cwt_usd", "min_charge_usd", "transit_days"], rows)
+
+
+def make_base_tariff(seed, lanes, folder):
+    rng = random.Random(seed + 2_000_003)
+    rows = []
+    for lane in lanes:
+        class_100 = lane["base_rate"] * BASE_MARKUP * rng.uniform(0.95, 1.05)
+        for freight_class, share in CLASS_SHARE.items():
+            for min_weight, percent in BREAK_POINTS:
+                rows.append((lane["origin"], lane["dest"], freight_class, min_weight,
+                             format_usd(round(class_100 * share * percent / 100)),
+                             format_usd(round(class_100 * 1.2))))
+    write_csv(folder / "base_rates.csv", ["origin", "dest", "freight_class", "min_weight_lb",
+                                          "rate_per_cwt_usd", "min_charge_usd"], rows)
+    write_csv(folder / "discounts.csv",
+              ["carrier_id", "discount_pct", "absolute_min_usd", "fak_class", "fak_up_to_class"],
+              [(carrier_id, pct, amc, *FAK.get(carrier_id, ("", "")))
+               for carrier_id, (pct, amc) in OFFERS.items()])
 
 
 SHIPMENT_HEADER = [
@@ -321,6 +351,7 @@ def generate(folder, shipments=12000, seed=7):
     make_fuel(seed, folder)
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
+    make_base_tariff(seed, lanes, folder)
     make_shipments(rng, lanes, folder, shipments)
     make_invoices(rng, folder)
     make_stops(rng, folder)

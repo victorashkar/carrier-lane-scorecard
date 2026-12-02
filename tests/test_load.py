@@ -85,6 +85,27 @@ class LoadTests(unittest.TestCase):
                          ["duplicate: a row with the same key was already loaded",
                           "unknown carrier C2"])
 
+    def test_discount_offers_check_class_and_fak_pair(self):
+        loaded, rejects = self.load("discounts.csv", (
+            "carrier_id,discount_pct,absolute_min_usd,fak_class,fak_up_to_class\n"
+            "C1,72.5,95,70,100\n"
+            "C1,70,95,,\n"
+            "C2,70,95,,\n"))
+        self.assertEqual(loaded, 1)
+        self.assertEqual(self.db.execute("SELECT discount_bp, fak_up_to FROM discount_offers")
+                         .fetchone()[:], (7250, "100"))
+        self.db.execute("DELETE FROM discount_offers")
+        _, rejects = self.load("discounts.csv", (
+            "carrier_id,discount_pct,absolute_min_usd,fak_class,fak_up_to_class\n"
+            "C1,70,95,70,\n"
+            "C1,70,95,90,100\n"
+            "C1,101,95,,\n"))
+        self.assertEqual([r.reason for r in rejects], [
+            "breaks the rule (fak_class IS NULL) = (fak_up_to IS NULL)",
+            "fak_class: '90' is not a freight class; use one of "
+            "50, 55, 60, 65, 70, 85, 92.5, 100, 125, 175, 250, 300, 400",
+            "breaks the rule discount_bp BETWEEN 0 AND 10000"])
+
     def test_missing_and_unreadable_files_are_named(self):
         with self.assertRaisesRegex(ValueError, "rates.csv is missing"):
             load_file(self.db, self.folder / "rates.csv")
