@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.money import divide_half_up, format_usd, readable_usd, to_cents
+from lanescore.money import divide_half_up, format_usd, readable_usd, to_cents, to_mills
 
 
 class MoneyTests(unittest.TestCase):
@@ -12,6 +12,11 @@ class MoneyTests(unittest.TestCase):
         for text in ("", "abc", "1.005", "NaN", "Infinity"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 to_cents(text)
+
+    def test_fuel_prices_keep_three_decimals(self):
+        self.assertEqual(to_mills("3.859"), 3859)
+        with self.assertRaisesRegex(ValueError, "tenth-of-a-cent"):
+            to_mills("3.8595")
 
     def test_format_round_trips(self):
         for cents in (0, 5, 99, 100, 123456):

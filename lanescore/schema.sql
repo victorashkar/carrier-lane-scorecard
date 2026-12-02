@@ -34,6 +34,22 @@ CREATE TABLE capacity (
     shipments_per_week INTEGER NOT NULL CHECK (shipments_per_week >= 0)
 );
 
+-- A carrier's fuel table: base_bp at the base diesel price, plus step_bp for every
+-- full step_mills above it (fewer below). Optional; without it fuel_bp applies.
+CREATE TABLE fuel_schedules (
+    carrier_id        TEXT PRIMARY KEY REFERENCES carriers,
+    base_diesel_mills INTEGER NOT NULL CHECK (base_diesel_mills > 0),
+    base_bp           INTEGER NOT NULL CHECK (base_bp >= 0),
+    step_mills        INTEGER NOT NULL CHECK (step_mills > 0),
+    step_bp           INTEGER NOT NULL CHECK (step_bp >= 0)
+);
+
+-- Average diesel price per gallon, published each Monday for that week.
+CREATE TABLE diesel_prices (
+    week_start TEXT PRIMARY KEY,
+    mills      INTEGER NOT NULL CHECK (mills > 0)
+);
+
 CREATE TABLE holidays (day TEXT PRIMARY KEY);
 
 CREATE TABLE shipments (

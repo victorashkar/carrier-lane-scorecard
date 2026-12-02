@@ -4,7 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from .money import to_basis_points, to_cents
+from .money import to_basis_points, to_cents, to_mills
 from .workdays import parse_date
 
 
@@ -63,6 +63,17 @@ FILES = {
         "carrier_id": ("carrier_id", _text),
         "shipments_per_week": ("shipments_per_week", int),
     }),
+    "fuel_schedules.csv": ("fuel_schedules", {
+        "carrier_id": ("carrier_id", _text),
+        "base_diesel_usd": ("base_diesel_mills", to_mills),
+        "base_pct": ("base_bp", to_basis_points),
+        "step_usd": ("step_mills", to_mills),
+        "step_pct": ("step_bp", to_basis_points),
+    }),
+    "diesel_prices.csv": ("diesel_prices", {
+        "week_start": ("week_start", _date),
+        "usd_per_gallon": ("mills", to_mills),
+    }),
     "holidays.csv": ("holidays", {"day": ("day", _date)}),
     "shipments.csv": ("shipments", {
         "shipment_id": ("shipment_id", _text),
@@ -88,8 +99,9 @@ FILES = {
 }
 
 
-# Without these files the rest still works: no capacity file means no limits.
-OPTIONAL = {"capacity.csv"}
+# Without these files the rest still works: no capacity file means no limits, and
+# without a fuel table or diesel prices the carrier's fixed fuel percentage applies.
+OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv"}
 
 
 def _parse(row, columns):

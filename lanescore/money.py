@@ -6,15 +6,24 @@ and every division is rounded half up in one place.
 from decimal import Decimal, InvalidOperation
 
 
-def to_cents(text):
-    """'12.34' -> 1234. Raises ValueError for anything that is not exact cents."""
+def _whole_units(text, per_dollar, unit):
     try:
-        cents = Decimal(text.strip()) * 100
+        units = Decimal(text.strip()) * per_dollar
     except InvalidOperation:
         raise ValueError(f"not a dollar amount: {text!r}") from None
-    if not cents.is_finite() or cents != int(cents):
-        raise ValueError(f"not an exact cent amount: {text!r}")
-    return int(cents)
+    if not units.is_finite() or units != int(units):
+        raise ValueError(f"not an exact {unit} amount: {text!r}")
+    return int(units)
+
+
+def to_cents(text):
+    """'12.34' -> 1234. Raises ValueError for anything that is not exact cents."""
+    return _whole_units(text, 100, "cent")
+
+
+def to_mills(text):
+    """'3.859' -> 3859. Fuel prices are quoted to a tenth of a cent per gallon."""
+    return _whole_units(text, 1000, "tenth-of-a-cent")
 
 
 def format_usd(cents):
