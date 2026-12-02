@@ -20,6 +20,7 @@
         <td class="num">{{ m.low|percent }} to {{ m.high|percent }}</td><td>{{ m.signal }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  <p><a href="{{ url_for('kpi.months_export', carrier=carrier, as_of=as_of) }}">Download as CSV</a></p>
 </section>
 {% else %}
 <p>No shipments of {{ carrier }} are due by {{ as_of or "any date" }}.</p>

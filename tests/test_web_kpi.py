@@ -49,6 +49,20 @@ class KpiPageTests(WebCase):
         self.assertIn("Carrier: &#39;C99&#39;", self.page("/kpi/months", status=400, carrier="C99"))
         self.assertIn("No shipments of C1 are due", self.page("/kpi/months", as_of="2020-01-01"))
 
+    def test_transit_and_months_downloads_match_their_pages(self):
+        transit = list(csv.DictReader(io.StringIO(self.page("/kpi/transit.csv"))))
+        self.assertEqual(len(transit), 8)
+        for r in transit:
+            self.assertGreaterEqual(int(r["shipments"]), int(r["quote_too_slow_for_promise"]))
+        self.assertIn('href="/kpi/transit.csv?as_of=', self.page("/kpi/transit"))
+        months = list(csv.DictReader(io.StringIO(self.page("/kpi/months.csv", carrier="C2"))))
+        self.assertEqual({r["carrier_id"] for r in months}, {"C2"})
+        for r in months:
+            self.assertAlmostEqual(float(r["late_rate"]), int(r["late"]) / int(r["due"]))
+            self.assertLessEqual(float(r["lower_limit"]), float(r["upper_limit"]))
+        self.assertIn("Carrier: &#39;C99&#39;", self.page("/kpi/months.csv", status=400,
+                                                         carrier="C99"))
+
     def test_date_before_the_first_shipment(self):
         self.assertIn("No shipments were shipped by 2020-01-01",
                       self.page("/kpi/", as_of="2020-01-01"))

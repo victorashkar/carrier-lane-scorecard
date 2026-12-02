@@ -20,6 +20,7 @@
         <td class="num">{{ r.kept_rate|percent }}</td><td class="num">{{ r.too_slow }}</td><td class="num">{{ r.missed_by_choice }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  <p><a href="{{ url_for('kpi.transit_export', as_of=as_of) }}">Download as CSV</a></p>
   <p class="soft">Shipments count once their quoted arrival has passed; those without a tariff are left out. "Kept the promise" is the figure
     of the on-time page.</p>
 </section>
