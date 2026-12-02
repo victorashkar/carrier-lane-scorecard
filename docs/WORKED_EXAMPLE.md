@@ -92,3 +92,38 @@ out and back to each takes 20 + 28.28 + 20 = 68.28 km. Joining N and NE saves
 10 + 14.14 - 10 = 14.14 km, and joining NE and E saves the same. The route
 terminal, N, NE, E, terminal is **40 km**; at 45 km/h that is 53.3 minutes, plus
 3 x 15 at the stops = 98.3 minutes.
+
+## 7. Awarding lanes when carriers are short of trucks
+
+The files above have one lane, so this step starts from risk costs as the Lanes page
+would give them for three lanes, one shipment a week each. Carriers A and B can each
+take one shipment a week; C takes any number.
+
+| lane | A | B | C |
+|---|---|---|---|
+| L1 | 30 | **10** | 50 |
+| L2 | **30** | | 80 |
+| L3 | **20** | 60 | |
+
+**Lane by lane** gives L1 to B and L2 and L3 to A: 10 + 30 + 20 = 60. A would need
+two trucks and has one, so this cannot be done.
+
+**Regret.** For each lane, how much is lost if its cheapest carrier is gone: L1
+30 - 10 = 20, L2 80 - 30 = 50, L3 60 - 20 = 40. L2 loses most and gets A. Now A is
+full. L3 can only use B (regret without limit), so it gets B at 60. L1 is left with
+C at 50. Total 30 + 60 + 50 = **140**.
+
+**Cheapest.** L1 to B, L2 to C, L3 to A: 10 + 80 + 20 = **110**. Regret went wrong
+because it gave A to L2 before seeing that L3 would then need B, which L1 needed more.
+
+The min-cost flow gets there one cheapest step at a time. L1 to B (10), then L3 to A
+(20). For L2, A is full, so a step may move freight already placed: give L2 A's place
+(+30), move L3 to B (-20 + 60), and since B is full move L1 to C (-10 + 50). That
+chain adds 110, against 80 for sending L2 straight to C. It takes C.
+
+The 110 is 50 more than the lane-by-lane 60; that is the price of A's single truck.
+
+**What one more truck is worth.** With two shipments a week for A: L1 to B, L2 and L3
+to A, 60, so 50 saved. With two for B instead: L1 and L3 to B, L2 to A,
+10 + 60 + 30 = 100, so 10 saved. Adding capacity at A is worth up to 50 a week; at B
+only 10.

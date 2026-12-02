@@ -4,6 +4,8 @@ from pathlib import Path
 
 from lanescore import db
 from lanescore.audit import audit_invoices
+from lanescore.award import LaneDemand, by_regret, cheapest, lane_by_lane
+from lanescore.award_explain import capacity_value
 from lanescore.compare import compare_all
 from lanescore.kpi import on_time
 from lanescore.load import load_directory
@@ -73,6 +75,21 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertIn([s.stop_id for s in route], (["N", "NE", "E"], ["E", "NE", "N"]))
         self.assertAlmostEqual(route_km(route), 40)
         self.assertAlmostEqual(route_minutes(route, Truck()), 98.33, places=2)
+
+    def test_award(self):
+        lanes = [LaneDemand("X", "L1", 1, {"A": 30, "B": 10, "C": 50}),
+                 LaneDemand("X", "L2", 1, {"A": 30, "C": 80}),
+                 LaneDemand("X", "L3", 1, {"A": 20, "B": 60})]
+        limits = {"A": 1, "B": 1}
+        self.assertEqual(lane_by_lane(lanes).cost_cents(lanes), 60)
+        regret = by_regret(lanes, limits)
+        self.assertEqual(regret.cost_cents(lanes), 140)
+        self.assertEqual(regret.shipments[("X", "L1")], {"C": 1})
+        best = cheapest(lanes, limits)
+        self.assertEqual(best.cost_cents(lanes), 110)
+        self.assertEqual([best.shipments[("X", lane)] for lane in ("L1", "L2", "L3")],
+                         [{"B": 1}, {"C": 1}, {"A": 1}])
+        self.assertEqual(capacity_value(lanes, limits, 0.0, 1.0), {"A": 50, "B": 10})
 
 
 if __name__ == "__main__":
