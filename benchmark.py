@@ -190,10 +190,13 @@ def audit():
               f"recall {correct[fuel] / planted:.1%}")
 
 
-# Which planted error each cause phrase means. A typed-in wrong amount leaves a round
-# difference; a duplicate is a kind of finding and has no cause.
-CAUSE_OF_ERROR = {"FUEL": "fuel surcharge", "FIRST_BREAK": "weight break",
-                  "EXTRA_FEE": "not ordered", "TYPO": "round amount"}
+# Which planted error each cause phrase means, when the cause is found by replaying
+# known errors on the total and when it is read from the bill's lines. A typed-in
+# wrong total leaves a round difference, or lines that do not add up to it. A
+# duplicate is a kind of finding and has no cause.
+CAUSE_OF_ERROR = {
+    "FUEL": ("fuel surcharge", "FUEL"), "FIRST_BREAK": ("weight break", "LINEHAUL"),
+    "EXTRA_FEE": ("not ordered", "LIFTGATE"), "TYPO": ("round amount", "lines add up")}
 
 
 def billing_causes():
@@ -204,17 +207,24 @@ def billing_causes():
             connection, _ = open_data(folder, 4000, seed)
             with (Path(folder) / "truth_invoices.csv").open(newline="") as handle:
                 truth = {r["invoice_id"]: r["error"] for r in csv.DictReader(handle)}
-        for finding in audit_invoices(connection, TariffBook(connection)):
-            error = truth[finding.invoice_id]
-            if error in CAUSE_OF_ERROR and finding.kind != "DUPLICATE":
-                total[error] += 1
-                named[error] += finding.cause != ""
-                right[error] += CAUSE_OF_ERROR[error] in finding.cause
+        for use_lines in (False, True):
+            for finding in audit_invoices(connection, TariffBook(connection),
+                                          use_lines=use_lines):
+                error = truth[finding.invoice_id]
+                if error in CAUSE_OF_ERROR and finding.kind != "DUPLICATE":
+                    total[error, use_lines] += 1
+                    named[error, use_lines] += finding.cause != ""
+                    phrase = CAUSE_OF_ERROR[error][use_lines]
+                    right[error, use_lines] += (finding.cause.startswith(phrase) if use_lines
+                                                else phrase in finding.cause)
         connection.close()
     print("\nLikely cause of wrong invoices, same data")
-    for error in CAUSE_OF_ERROR:
-        print(f"  {error:<12} {total[error]} flagged, {named[error]} given a cause, "
-              f"{right[error]} of them the planted one")
+    for use_lines in (False, True):
+        print("  from the bill's lines" if use_lines else "  from the total only")
+        for error in CAUSE_OF_ERROR:
+            key = error, use_lines
+            print(f"    {error:<12} {total[key]} flagged, {named[key]} given a cause, "
+                  f"{right[key]} of them the planted one")
 
 
 def awards():

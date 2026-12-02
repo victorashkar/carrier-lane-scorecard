@@ -1,9 +1,14 @@
-"""Freight invoice audit: recompute every charge from the tariff and compare."""
-from collections import Counter
+"""Freight invoice audit: recompute every charge from the tariff and compare.
+
+A bill that lists its charges is explained line by line; for a bill with only a
+total, the likely cause is found by replaying known billing errors.
+"""
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional
 
 from .billing_error import likely_cause
+from .invoice_lines import expected_lines, lines_cause
 from .rating import NoPrice, quote_shipment, service_codes
 
 
@@ -25,8 +30,20 @@ class Finding:
         return self.billed_cents - self.expected_cents
 
 
-def audit_invoices(connection, book, tolerance_cents=100):
-    """Findings in invoice order. Differences up to the tolerance are accepted."""
+def read_lines(connection):
+    """{invoice_id: {charge: cents}} for the bills that list their charges."""
+    lines = defaultdict(dict)
+    for row in connection.execute("SELECT * FROM invoice_lines"):
+        lines[row["invoice_id"]][row["charge"]] = row["amount_cents"]
+    return lines
+
+
+def audit_invoices(connection, book, tolerance_cents=100, use_lines=True):
+    """Findings in invoice order. Differences up to the tolerance are accepted.
+
+    `use_lines=False` ignores invoice lines, to compare the two ways of naming causes.
+    """
+    lines = read_lines(connection) if use_lines else {}
     query = """
         SELECT i.invoice_id, i.shipment_id AS billed_for, i.carrier_id AS billed_by,
                i.billed_cents, s.*
@@ -46,13 +63,19 @@ def audit_invoices(connection, book, tolerance_cents=100):
         else:
             already_billed.add(row["shipment_id"])
             tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
-            expected = _expected_cents(tariff, row)
+            price = _expected_quote(tariff, row)
+            expected = None if price is None else price.total_cents
             kind = _amount_kind(row["billed_cents"], expected, tolerance_cents)
-            if kind in ("OVERCHARGE", "UNDERCHARGE"):
+            codes = service_codes(row["accessorials"])
+            if kind in ("OVERCHARGE", "UNDERCHARGE") and row["invoice_id"] in lines:
+                cause = lines_cause(row["billed_cents"], lines[row["invoice_id"]],
+                                    expected_lines(price, {c: tariff.accessorials[c]
+                                                           for c in codes}))
+            elif kind in ("OVERCHARGE", "UNDERCHARGE"):
                 cause = likely_cause(
                     row["billed_cents"], tariff,
                     book.other_periods(row["origin"], row["dest"], tariff),
-                    row["weight_lb"], row["volume_ft3"], service_codes(row["accessorials"]))
+                    row["weight_lb"], row["volume_ft3"], codes)
         if kind:
             findings.append(Finding(
                 row["invoice_id"], row["billed_for"], row["billed_by"], kind,
@@ -60,11 +83,11 @@ def audit_invoices(connection, book, tolerance_cents=100):
     return findings
 
 
-def _expected_cents(tariff, row):
+def _expected_quote(tariff, row):
     if tariff is None:
         return None
     try:
-        return quote_shipment(tariff, row).total_cents
+        return quote_shipment(tariff, row)
     except NoPrice:
         return None
 

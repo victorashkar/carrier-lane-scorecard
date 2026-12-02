@@ -32,6 +32,18 @@ class AuditTests(unittest.TestCase):
         self.db.execute("UPDATE invoices SET billed_cents = 22101")
         self.assertEqual(self.audit(), [("I1", "OVERCHARGE", 101)])
 
+    def test_lines_name_both_mistakes_on_one_bill(self):
+        # Fuel $25.00 instead of $20.00, and a $100.00 liftgate nobody ordered.
+        self.db.execute("INSERT INTO accessorials VALUES ('C1', 'LIFTGATE', 10000)")
+        self.bill("I1", 32500)
+        self.db.executemany("INSERT INTO invoice_lines VALUES ('I1', ?, ?)", [
+            ("LINEHAUL", 20000), ("FUEL", 2500), ("LIFTGATE", 10000)])
+        finding, = audit_invoices(self.db, TariffBook(self.db))
+        self.assertEqual(finding.cause, "FUEL 5.00 too high (25.00 for 20.00); "
+                                        "LIFTGATE billed but not owed (100.00)")
+        replayed, = audit_invoices(self.db, TariffBook(self.db), use_lines=False)
+        self.assertEqual(replayed.cause, "")
+
     def test_undercharge(self):
         self.bill("I1", 20000)
         self.assertEqual(self.audit(), [("I1", "UNDERCHARGE", -2000)])
