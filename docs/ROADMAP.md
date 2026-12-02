@@ -5,7 +5,7 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Delivery time windows, and moving stops between routes after the savings step.
+1. Moving stops between routes after the savings step, and more than one window a stop.
 2. Award by weight or truckloads instead of shipments, with capacity per lane.
 3. A page with the benchmark results.
 4. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
@@ -54,5 +54,6 @@ matters. Finished items move to the bottom.
   break-even discount
 - Tender acceptance per carrier and lane; routing guides ordered by risk cost plus
   refusal cost over acceptance, proved cheapest and benchmarked
+- Delivery windows in the stop planner, with arrival times and what ignoring them breaks
 - Invoice lines checked against the tariff's linehaul, fuel and fees; claims per
   carrier with a filing deadline and a claim file

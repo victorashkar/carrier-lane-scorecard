@@ -99,7 +99,7 @@ On this lane C1 was late 15 of 52 times and C5 15 of 58. If both were equally pu
 | Offers | a carrier's discount offer against its own tariff by freight class; the terms can be changed |
 | Invoice audit | wrong bills and their cause, line by line where bills list charges; claims per carrier with the date to file them by |
 | Scorecard | one weighted score per carrier; the weights can be changed |
-| Stops | routes for one day on a map, compared with driving to the nearest stop |
+| Stops | routes for one day on a map within delivery windows, with each stop's arrival time |
 
 The main tables can be downloaded as CSV. Wrong input gets a message that names the field.
 
@@ -150,9 +150,9 @@ cost among the carriers that were not excluded.
 Python 3.9.6, Darwin arm64
 
 Speed (12,000 shipments, seed 101)
-  load CSV to SQLite       71026 rows in 0.28 s
-  compare carriers         40 lanes, 202 carrier-lane pairs in 0.67 s
-  audit invoices           11914 invoices in 0.28 s
+  load CSV to SQLite       71026 rows in 0.27 s
+  compare carriers         40 lanes, 202 carrier-lane pairs in 0.66 s
+  audit invoices           11914 invoices in 0.29 s
 
 Late-rate error in percentage points, mean of 5 seeds
   prior weight        0       2       5      10      20
@@ -239,7 +239,9 @@ Control chart, 2000 simulated years of 100 shipments a month, late rate 20 %
 Delivery stops
   40 cases of 9 stops: 0.73% above the shortest plan on average, worst 11.39%, exact in 28
   nearest-stop baseline on the same cases: 16.34% above on average
-  20 cases of 60 stops: 27.9% fewer km than the baseline, 3 ms per plan
+  20 cases of 60 stops: 27.9% fewer km than the baseline, 4 ms per plan
+  20 cases of 40 stops, a third with a 2-hour window: keeping the windows takes 3.1% more km
+  and 6.4 routes instead of 6.1; ignoring them reaches 5.0 stops a day after closing
 ```
 
 What this shows:
@@ -256,6 +258,8 @@ What this shows:
   highest of all. With 1,500 shipments they were noisier and picked a little worse.
 - The cautious late rate picks worse than blended at every size: it avoids good carriers
   with a short record on the lane.
+- Delivery windows cost little distance (3.1 % more km on 40 stops with a third of them
+  windowed) but planning without them reached 5 stops a day after they had closed.
 - Counting refusals changed the first carrier on about a quarter of the lanes and saved
   about $1.10 a load against ordering by risk cost alone, judged with the true
   acceptance rates. Estimated acceptance came within $0.20 to $0.35 of a guide built on
@@ -308,7 +312,8 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 - A carrier's history is assumed to predict its future. The recent late rate follows a
   change, but nothing models season, and the half-life of 91 days was not tuned.
 - "Days late" counts calendar days. Transit and promised dates use business days.
-- Stops use straight-line distance, one terminal, identical trucks and no delivery time
-  windows. The worst 9-stop case was 11.39 % above the shortest plan.
+- Stops use straight-line distance, one terminal and identical trucks. A delivery window
+  is one span per stop. The worst 9-stop case without windows was 11.39 % above the
+  shortest plan; with windows there is no exact plan to compare with.
 - The generator spreads past shipments evenly at random over the carriers on a lane.
   Apart from one carrier that gets worse in July, its carriers do not change.

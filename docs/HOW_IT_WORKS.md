@@ -288,11 +288,18 @@ and out again, minus the way between them (**Clarke-Wright savings**). Joins are
 from the largest saving down while weight and shift allow it. Then **2-opt** reverses
 stretches of a route if that makes it shorter, which removes crossings.
 
+**Delivery windows.** A receiver may take deliveries only between two times, given in
+`stops.csv` as minutes after the trucks leave. The planner follows each route minute
+by minute: drive, wait if the stop is not open yet, unload. A join or a 2-opt turn is
+kept only if every stop is still reached before it closes. Direction now matters, so
+a join is tried both ways round. The Stops page also plans the day as if there were no
+windows and names the stops that plan would reach too late.
+
 | method | quality | use it when |
 |---|---|---|
 | nearest stop | 16 % above the shortest in the benchmark | only to compare with |
 | savings + 2-opt | 0.7 % above on average, 11 % at worst | any number of stops; used here |
-| exact | shortest | up to 10 stops; used to check the other two |
+| exact | shortest | up to 10 stops without windows; used to check the other two |
 
 ## The web pages (`web/`)
 
