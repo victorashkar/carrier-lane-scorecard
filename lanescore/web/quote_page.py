@@ -3,9 +3,10 @@ from datetime import date
 
 from flask import Blueprint, render_template, request
 
+from ..class_tariff import read_offers
 from ..kpi import latest_date
 from ..money import format_usd
-from ..quote_steps import quote_steps
+from ..quote_steps import offer_steps, quote_steps
 from ..rating import NoPrice, quote
 from ..tariffs import TariffBook
 from ..workdays import calendar_from
@@ -34,6 +35,20 @@ def _offers(tariffs, calendar, shipped, weight, volume, codes):
     return offers, without_price
 
 
+def _discount_offers(offers, base, offered, weight, volume):
+    """[(carrier, own linehaul, steps under its discount offer)] for the priced carriers."""
+    rows = []
+    for offer in offered:
+        carrier_offer = offers.get(offer["carrier"])
+        if carrier_offer and base:
+            try:
+                steps = offer_steps(base, carrier_offer, weight, volume)
+            except NoPrice:
+                continue
+            rows.append((offer["carrier"], offer["price"].linehaul_cents, steps))
+    return rows
+
+
 @pages.get("/")
 def index():
     with open_data() as connection:
@@ -41,6 +56,7 @@ def index():
         services = [row["code"] for row in connection.execute(
             "SELECT DISTINCT code FROM accessorials ORDER BY code")]
         last_day = latest_date(connection)
+        base_tariffs, discount_offers = read_offers(connection)
     lanes = [f"{origin}-{dest}" for origin, dest in book.lanes()]
     if not lanes:
         return render_template("quote.html", lanes=lanes)
@@ -52,10 +68,13 @@ def index():
              for code in request.args.getlist("service")]
     tariffs = book.find(*lane.split("-", 1), shipped)
     offers, without_price = _offers(tariffs, calendar, shipped, weight, volume, codes)
+    discounted = _discount_offers(discount_offers, base_tariffs.get(tuple(lane.split("-", 1))),
+                                  offers, weight, volume)
     chart = stacked_bars("Price by carrier", ("linehaul", "fuel and fees"), [
         (offer["carrier"], offer["price"].linehaul_cents,
          offer["price"].fuel_cents + offer["price"].accessorial_cents)
         for offer in offers], format_usd)
     return render_template(
         "quote.html", lanes=lanes, services=services, lane=lane, shipped=shipped, weight=weight,
-        volume=volume, codes=codes, offers=offers, without_price=without_price, chart=chart)
+        volume=volume, codes=codes, offers=offers, without_price=without_price, chart=chart,
+        discounted=discounted)

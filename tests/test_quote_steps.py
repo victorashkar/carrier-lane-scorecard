@@ -1,7 +1,8 @@
 import unittest
 from dataclasses import replace
 
-from lanescore.quote_steps import quote_steps
+from lanescore.class_tariff import BaseTariff, DiscountOffer
+from lanescore.quote_steps import offer_steps, quote_steps
 from lanescore.rating import NoPrice, RateBreak, Tariff
 
 
@@ -45,6 +46,32 @@ class QuoteStepTests(unittest.TestCase):
     def test_service_without_a_price(self):
         with self.assertRaises(NoPrice):
             quote_steps(tariff(), 100, 1, ["INSIDE"])
+
+
+class OfferStepTests(unittest.TestCase):
+    BASE = BaseTariff({"70": (RateBreak(0, 9000), RateBreak(500, 7000)),
+                       "100": (RateBreak(0, 12000),)}, 18000)
+
+    def steps(self, offer, weight, volume):
+        return [(s.name, s.result) for s in offer_steps(self.BASE, offer, weight, volume)]
+
+    def test_discount_by_hand(self):
+        # 450 lb in 30 ft3 = 15 lb/ft3, class 70; 5 x $70 = $350 beats 4.5 x $90 = $405.
+        # 72 % of $350 is $252, leaving $98.00.
+        self.assertEqual(self.steps(DiscountOffer("C1", 7200, 9500), 450, 30), [
+            ("Density", "15.00 lb/ft3"), ("Class", "70"), ("Gross charge", "350.00"),
+            ("Discount", "-252.00"), ("Linehaul", "98.00")])
+
+    def test_fak_and_both_minimums(self):
+        # 100 lb in 12 ft3 = 8.33 lb/ft3, class 100, rated 70 by the FAK rule;
+        # 1 x $90 is raised to the $180 base minimum; 70 % off leaves $54, below $95.
+        offer = DiscountOffer("C1", 7000, 9500, "70", "100")
+        steps = offer_steps(self.BASE, offer, 100, 12)
+        self.assertEqual([(s.name, s.result) for s in steps], [
+            ("Density", "8.33 lb/ft3"), ("Class", "100"), ("FAK", "70"),
+            ("Gross charge", "180.00"), ("Discount", "-126.00"), ("Absolute minimum", "95.00"),
+            ("Linehaul", "95.00")])
+        self.assertIn("the base minimum charge", steps[3].working)
 
 
 if __name__ == "__main__":

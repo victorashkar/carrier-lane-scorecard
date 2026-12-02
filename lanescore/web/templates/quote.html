@@ -42,6 +42,20 @@
   </details>
   {% endfor %}
 </section>
+{% if discounted %}
+<section>
+  <h2>Linehaul under each discount offer</h2>
+  <p class="soft">What the same shipment would cost if the carrier priced it as a discount off the base tariff (see the Offers page). Fuel and fees would be worked out the same way as above.</p>
+  {% for carrier, own, steps in discounted %}
+  <details>
+    <summary>{{ carrier }}: {{ steps[-1].result }} against {{ own|amount }} on its own tariff</summary>
+    <table>
+      <tbody>{% for step in steps %}<tr><td>{{ step.name }}</td><td>{{ step.working }}</td><td class="num">{{ step.result }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
 {% else %}
 <p>No carrier has a price for {{ lane }} on {{ shipped }} with these services.</p>
 {% endif %}
