@@ -56,7 +56,7 @@ WORSENS = {"C2": 2.5}
 CLASS_SHARE = {"50": 0.54, "55": 0.58, "60": 0.62, "65": 0.66, "70": 0.71, "85": 0.82,
                "92.5": 0.90, "100": 1.00, "125": 1.22, "175": 1.65, "250": 2.25,
                "300": 2.70, "400": 3.50}
-BASE_MARKUP = 3.3  # class 100 in the base tariff against an average carrier's own rate
+BASE_MARKUP = 4.0  # chosen so that some offers beat the carrier's own tariff and some do not
 OFFERS = {"C1": ("71.5", "95.00"), "C2": ("70.0", "105.00"), "C3": ("69.0", "110.00"),
           "C4": ("68.0", "115.00"), "C5": ("72.0", "90.00"), "C6": ("66.0", "125.00"),
           "C7": ("70.5", "100.00"), "C8": ("69.5", "110.00")}

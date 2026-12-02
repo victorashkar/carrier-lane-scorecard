@@ -71,14 +71,19 @@ def gross_charge(base, rated_class, weight_lb):
     return best.rated_lb, max(best.cents, base.min_charge_cents)
 
 
+def net_charge(gross_cents, discount_bp, absolute_min_cents):
+    """(discount, charge after the discount and the absolute minimum)"""
+    discount = divide_half_up(gross_cents * discount_bp, 10000)
+    return discount, max(gross_cents - discount, absolute_min_cents)
+
+
 def class_linehaul(base, offer, weight_lb, volume_ft3):
     """The linehaul charge of one shipment under a discount offer."""
     density_class = freight_class(weight_lb, volume_ft3)
     rated_class = offer.rated_class(density_class)
     rated_lb, gross = gross_charge(base, rated_class, weight_lb)
-    discount = divide_half_up(gross * offer.discount_bp, 10000)
-    return ClassPrice(density_class, rated_class, rated_lb, gross, discount,
-                      max(gross - discount, offer.absolute_min_cents))
+    return ClassPrice(density_class, rated_class, rated_lb, gross,
+                      *net_charge(gross, offer.discount_bp, offer.absolute_min_cents))
 
 
 def read_offers(connection):
