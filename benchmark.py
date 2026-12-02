@@ -143,19 +143,23 @@ def late_rates():
 
 def audit():
     print(f"\nInvoice audit at $1.00 tolerance, total of {len(SEEDS)} seeds x 4,000 shipments")
-    planted = found = correct = 0
+    planted, found, correct = 0, Counter(), Counter()
     for seed in SEEDS:
         with tempfile.TemporaryDirectory() as folder:
             connection, _ = open_data(folder, 4000, seed)
             with (Path(folder) / "truth_invoices.csv").open(newline="") as handle:
                 truth = {r["invoice_id"] for r in csv.DictReader(handle)}
-        flagged = {f.invoice_id for f in audit_invoices(connection, TariffBook(connection))}
-        connection.close()
         planted += len(truth)
-        found += len(flagged)
-        correct += len(truth & flagged)
-    print(f"  {planted} planted errors, {found} flagged, {correct} of them planted")
-    print(f"  precision {correct / found:.1%}, recall {correct / planted:.1%}")
+        for fuel, weekly in (("fuel table", True), ("fixed rate", False)):
+            flagged = {f.invoice_id
+                       for f in audit_invoices(connection, TariffBook(connection, weekly))}
+            found[fuel] += len(flagged)
+            correct[fuel] += len(truth & flagged)
+        connection.close()
+    for fuel in found:
+        print(f"  fuel by {fuel}: {planted} planted errors, {found[fuel]} flagged, "
+              f"{correct[fuel]} of them planted; precision {correct[fuel] / found[fuel]:.1%}, "
+              f"recall {correct[fuel] / planted:.1%}")
 
 
 # Which planted error each cause phrase means. A typed-in wrong amount leaves a round

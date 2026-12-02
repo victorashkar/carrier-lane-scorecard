@@ -23,17 +23,19 @@ MEANING = {
     "NO_TARIFF": "no tariff to check it against",
 }
 ALL = "ALL"
+FUEL = {"fuel table": True, "fixed rate": False}  # how the expected fuel surcharge is found
 
 
 def _findings():
-    """(tolerance, kind filter, every finding, the findings that pass the filter)"""
+    """The inputs, every finding, and the findings that pass the filter."""
     tolerance = money(request.args, "tolerance", "Tolerance", 100, 1000_00)
     kind = one_of(request.args, "kind", "Finding", [ALL, *MEANING], ALL)
+    fuel = one_of(request.args, "fuel", "Fuel", list(FUEL), "fuel table")
     with open_data() as connection:
-        findings = audit_invoices(connection, TariffBook(connection), tolerance)
+        findings = audit_invoices(connection, TariffBook(connection, FUEL[fuel]), tolerance)
         billed = connection.execute(
             "SELECT COUNT(*), COALESCE(SUM(billed_cents), 0) FROM invoices").fetchone()
-    return {"tolerance": tolerance, "kind": kind, "all": findings, "billed": tuple(billed),
+    return {"tolerance": tolerance, "kind": kind, "fuel": fuel, "all": findings, "billed": tuple(billed),
             "chosen": [f for f in findings if kind in (ALL, f.kind)]}
 
 
@@ -45,7 +47,7 @@ def index():
         (carrier_id, over, not_owed) for carrier_id, (over, not_owed) in claims.items()], usd)
     return render_template(
         "audit.html", result=result, summary=summarise(result["all"]), meaning=MEANING,
-        kinds=[ALL, *MEANING], chart=chart if claims else None, shown=SHOWN)
+        kinds=[ALL, *MEANING], fuels=FUEL, chart=chart if claims else None, shown=SHOWN)
 
 
 @pages.get("/export.csv")

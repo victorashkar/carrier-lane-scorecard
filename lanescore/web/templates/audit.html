@@ -4,8 +4,12 @@
 <form>
   <label>Tolerance, USD <input name="tolerance" value="{{ result.tolerance|usd }}" inputmode="decimal"></label>
   <label>Finding <select name="kind">{% for name in kinds %}<option{% if name == result.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Fuel <select name="fuel">{% for name in fuels %}<option{% if name == result.fuel %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <button>Audit</button>
 </form>
+<p class="soft">Fuel table prices fuel from each carrier's table and the diesel price of the ship week, as carriers bill it.
+  Fixed rate uses one percentage per carrier from carriers.csv; it is right only for a contract that fixes the surcharge,
+  against invoices billed by a fuel table it flags many correct ones, each off by a few dollars.</p>
 <p>{{ result.billed[0] }} invoices for ${{ result.billed[1]|usd }} were checked; {{ result.all|length }} need attention.</p>
 {% if summary %}
 <section>
@@ -27,7 +31,7 @@
 <section>
   <h2>Invoices</h2>
   <p>{% if result.chosen|length > shown %}The first {{ shown }} of {{ result.chosen|length }} are shown. {% endif %}
-    <a href="{{ url_for('audit.export', tolerance=result.tolerance|usd, kind=result.kind) }}">Download all {{ result.chosen|length }} as CSV</a></p>
+    <a href="{{ url_for('audit.export', tolerance=result.tolerance|usd, kind=result.kind, fuel=result.fuel) }}">Download all {{ result.chosen|length }} as CSV</a></p>
   <div class="scroll">
   <table>
     <thead><tr><th>Invoice</th><th>Carrier</th><th>Finding</th><th class="num">Billed</th><th class="num">Expected</th><th class="num">Difference</th><th>Likely cause</th></tr></thead>

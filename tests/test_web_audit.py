@@ -17,6 +17,11 @@ class AuditPageTests(WebCase):
         self.assertEqual({r["invoice_id"]: r["difference_usd"] for r in self.rows(tolerance="0")},
                          {r["invoice_id"]: r["difference_usd"] for r in planted})
 
+    def test_fixed_fuel_rate_flags_invoices_billed_by_the_fuel_table(self):
+        weekly, fixed = self.rows(), self.rows(fuel="fixed rate")
+        self.assertGreater(len(fixed), 3 * len(weekly))
+        self.assertIn("Fuel: &#39;diesel&#39;", self.page("/audit/", status=400, fuel="diesel"))
+
     def test_filter_and_tolerance(self):
         duplicates = self.rows(kind="DUPLICATE")
         self.assertEqual({r["finding"] for r in duplicates}, {"DUPLICATE"})
