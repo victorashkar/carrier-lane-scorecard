@@ -37,6 +37,16 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("on time", out)
 
+    def test_award_keeps_capacity_and_explains_lanes(self):
+        code, out, _ = self.run_cli("award", "--db", self.db, "--backup-share", "10")
+        self.assertEqual(code, 0)
+        for method in ("lane by lane", "regret", "cheapest"):
+            self.assertIn(method, out)
+        self.assertIn("10% is kept for a second carrier", out)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+            main(["award", "--db", self.db, "--backup-share", "80"])
+        self.assertIn("must be from 0 to 50", err.getvalue())
+
     def test_transit_lists_every_carrier(self):
         self.assertEqual(len(self.run_cli("transit", "--db", self.db)[1].splitlines()), 9)
 

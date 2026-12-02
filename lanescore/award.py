@@ -152,6 +152,13 @@ def cheapest(demands, limits, backup_share=0.0):
     return Award("cheapest", shipments, unassigned)
 
 
+def every_method(demands, limits, backup_share=0.0):
+    """{method: Award} on the same lanes, simplest first."""
+    return {award.method: award for award in (lane_by_lane(demands, backup_share),
+                                               by_regret(demands, limits, backup_share),
+                                               cheapest(demands, limits, backup_share))}
+
+
 def weekly_capacity(connection):
     """{carrier_id: shipments per week} from the optional capacity file."""
     return {row["carrier_id"]: row["shipments_per_week"]

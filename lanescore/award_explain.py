@@ -43,7 +43,7 @@ def _reason(demand, split, short, best, above, load, limits, backup_share):
         others = ", ".join(c for c in split if c != best)
         full = best in limits and load.get(best, 0) >= limits[best]
         kept = to_best == most_for_one_carrier(demand, backup_share) < demand.shipments
-        if kept and not full:
+        if kept:
             why = f"{backup_share:.0%} is kept for a second carrier"
         elif full:
             why = f"{best} is full"

@@ -5,6 +5,8 @@ from contextlib import closing
 from pathlib import Path
 
 from . import db
+from .award import demands_from, every_method, limits_for, weekly_capacity, weeks_of_history
+from .award_explain import capacity_value, lane_rows
 from .audit import audit_invoices, summarise
 from .compare import Settings, compare_all
 from .explain import explain_lane
@@ -19,7 +21,7 @@ from .transit import transit_records
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
 
-READS_DATABASE = {"kpi", "transit", "compare", "audit", "report"}
+READS_DATABASE = {"kpi", "transit", "compare", "award", "audit", "report"}
 
 
 def table(header, rows):
@@ -91,6 +93,37 @@ def cmd_compare(args, connection):
         for carrier_id, reason in sorted(results[0].excluded.items()):
             print(f"excluded {carrier_id}: {reason}")
         print("\n" + "\n".join(explain_lane(results[0], args.late_cost)))
+
+
+def cmd_award(args, connection):
+    weeks = weeks_of_history(connection, args.as_of)
+    weekly = weekly_capacity(connection)
+    limits = limits_for(weekly, weeks)
+    demands = demands_from(run_comparison(args, connection))
+    awards = every_method(demands, limits, args.backup_share)
+    chosen = awards[args.award]
+    print(f"{sum(d.shipments for d in demands)} shipments over {weeks:.1f} weeks, "
+          f"awarded again with the limits in capacity.csv\n")
+    print(table(["method", "risk cost", "unassigned"], [
+        [name, format_usd(award.cost_cents(demands)), sum(award.unassigned.values())]
+        for name, award in awards.items()]))
+    load = chosen.load()
+    values = capacity_value(demands, limits, args.backup_share, weeks)
+    print("\n" + table(["carrier", "per week", "limit", args.award, "one more a week saves"], [
+        [c, weekly.get(c, "-"), limits.get(c, "none"), load.get(c, 0),
+         format_usd(values[c]) if c in values else "-"]
+        for c in sorted(set(load) | set(limits))]))
+    print("\n" + table(["lane", "carriers", "reason"], [
+        [f"{r.origin}-{r.dest}", " ".join(f"{c}:{n}" for c, n in r.split.items()), r.reason]
+        for r in lane_rows(chosen, demands, limits, args.backup_share)]))
+
+
+def share(text):
+    """A percentage from 0 to 50 as a fraction."""
+    value = float(text)
+    if not 0 <= value <= 50:
+        raise argparse.ArgumentTypeError("must be from 0 to 50")
+    return value / 100
 
 
 def cmd_audit(args, connection):
@@ -174,6 +207,15 @@ def build_parser():
 
     sub = add("compare", cmd_compare, "best carrier per lane")
     sub.add_argument("--lane", help="show every carrier on one lane, such as CHI-DAL")
+    add_late_costs(sub)
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("award", cmd_award, "award every lane at once within carrier capacity")
+    sub.add_argument("--award", choices=["lane by lane", "regret", "cheapest"],
+                     default="cheapest", help="which award to list by carrier and lane")
+    sub.add_argument("--backup-share", type=share, default=0.0,
+                     help="percent of each lane kept for a second carrier")
     add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")
