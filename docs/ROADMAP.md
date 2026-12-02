@@ -5,14 +5,14 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Freight classes from density, negotiated discounts, and an absolute minimum charge;
-   compared with the flat per-cwt tariff used now.
-2. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
+1. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
    filing deadline.
-3. Tender acceptance: a first choice that refuses loads is not a first choice.
-4. Delivery time windows, and moving stops between routes after the savings step.
-5. Award by weight or truckloads instead of shipments, with capacity per lane.
-6. A page with the benchmark results.
+2. Tender acceptance: a first choice that refuses loads is not a first choice.
+3. Delivery time windows, and moving stops between routes after the savings step.
+4. Award by weight or truckloads instead of shipments, with capacity per lane.
+5. A page with the benchmark results.
+6. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
+   and give the base tariff dates.
 
 ## Known weak points
 
@@ -26,6 +26,8 @@ matters. Finished items move to the bottom.
   so the control chart has little to find in the sample.
 - The half-life of 91 days is a judgement; the benchmark tried only that one.
 - Price index and late rates use only carriers with tariffs on a lane.
+- Freight class is taken from density only; commodities with their own class are not
+  known. Offers are compared but never used to price, rank or audit.
 
 ## Done
 
@@ -46,3 +48,6 @@ matters. Finished items move to the bottom.
 - Fisher's exact test of whether the first and another carrier really differ
 - Uploads that add rows to the loaded files; CSV downloads for Months and Transit
 - Shift rules on the control chart (2 of 3 beyond two errors, 4 of 5 beyond one)
+- Freight class from density, discount offers off a base tariff with an absolute
+  minimum and FAK, compared with the carrier's own tariff by class, with the
+  break-even discount

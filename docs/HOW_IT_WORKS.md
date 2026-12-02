@@ -13,6 +13,9 @@ sample data is synthetic.
 - **Accessorial**: an extra service with a fixed fee, such as a liftgate.
 - **Promised date**: what the customer was told. **Transit time**: what the carrier offered.
 - **OTIF**: on time in full.
+- **Freight class**: a number from 50 to 400 that says how costly freight is to carry;
+  light, bulky freight has a high class. **Base tariff**: a published price list by
+  lane, class and weight that contracts give a discount off.
 
 ## Loading (`load.py`, `workspace.py`)
 
@@ -48,6 +51,44 @@ table, or a ship date before the first price, gets its fixed percentage from
 
 Auditing table-billed invoices with a fixed rate is wrong in a costly way: in the
 benchmark it flagged more than six times as many invoices, 85 % of them correct.
+
+## Discount offers (`freight_class.py`, `class_tariff.py`, `offer_compare.py`, `offer_explain.py`)
+
+The tariffs above are each carrier's own price per 100 lb. Many contracts are written
+another way: a large discount, often around 70 %, off a published base tariff whose
+rates depend on the **freight class**. The class comes from density (pounds per cubic
+foot) on the 13-step scale the US freight classification uses since 2025: 50 lb/ft3 or
+more is class 50, 15 to 22.5 is class 70, under 1 is class 400. A shipment on a step's
+edge gets the denser class.
+
+1. Class from density, or from a **FAK** rule ("freight all kinds"): every class up to
+   a limit is rated as one class, such as 70. That makes a mixed shipper's prices
+   predictable; dense freight below the FAK class pays a little more for it.
+2. The base rate for that class at the best weight break, deficit weight allowed, but
+   not below the base tariff's minimum charge.
+3. Minus the discount.
+4. Not below the **absolute minimum charge**. Without it a 70 % discount would make
+   small shipments almost free.
+
+The program does not use offers to pick carriers. It answers the buyer's question
+"would this offer have cost less than the carrier's tariff on our own freight?" by
+pricing the same past shipments both ways: every shipment on the lanes where the
+carrier has a tariff, whoever moved it. Only linehaul is compared, since fuel is a
+percentage of it and fees do not change. It also finds the **break-even discount**:
+the smallest discount at which the offer costs no more. A higher discount never costs
+more, so it is found by halving the range from 0 % to 100 % until one basis point is
+left. If the absolute minimum on every shipment already costs more than the tariff,
+no discount can match it, and the page says so.
+
+| pricing | charges light freight | use it when |
+|---|---|---|
+| own tariff, minimum density | as if it weighed volume x minimum density | the freight is light or bulky |
+| class discount | at a higher class, so much more per pound | the freight is dense (15 lb/ft3 or more) |
+| class discount with FAK | as the FAK class, up to its limit | the mix of classes changes a lot |
+
+In the benchmark every offer was cheaper than the carrier's own tariff on freight of
+15 lb/ft3 or more, and none on freight under 8 lb/ft3. Which one wins on a whole mix
+depends on the mix, so the Offers page splits the result by class.
 
 ## On-time figures (`kpi.py`, `transit.py`, `control_chart.py`)
 
