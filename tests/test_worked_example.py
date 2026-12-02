@@ -7,6 +7,7 @@ from lanescore.audit import audit_invoices
 from lanescore.award import LaneDemand, by_regret, cheapest, lane_by_lane
 from lanescore.award_explain import capacity_value
 from lanescore.compare import compare_all
+from lanescore.explain import chance_of_gap
 from lanescore.kpi import on_time
 from lanescore.load import load_directory
 from lanescore.rating import quote_shipment
@@ -70,6 +71,8 @@ class WorkedExampleTests(unittest.TestCase):
         a1, b1 = best_by_late_cost(lane.options)
         self.assertEqual((a1.carrier_id, b1.carrier_id), ("A1", "B1"))
         self.assertEqual(round(b1.from_late_cost_cents), 17198)
+        self.assertEqual([o.record for o in lane.options], [(1, 2), (0, 2)])
+        self.assertEqual(chance_of_gap(*lane.options), 1.0)
 
     def test_invoices(self):
         found = [(f.invoice_id, f.kind, f.difference_cents, f.cause)

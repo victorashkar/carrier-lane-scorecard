@@ -97,9 +97,26 @@ user's to give; the break-even shown on each lane tells how exact it must be.
 - *Blended* mixes the lane's record with the carrier's record everywhere, as if 10
   more shipments had been seen. It is the default because it picked better in the
   benchmark at every size tested.
+- *Recent* is blended, but a shipment counts half as much for every 91 days of age.
+  It is right when a carrier's service changes. The generator makes one carrier late
+  2.5 times as often from July. With 12,000 shipments, recent was 8.2 points off that
+  carrier's true late rate against 10.2 for blended, and it picked the best carrier on
+  84.5 % of lanes against 82.5 %. With 4,000 or fewer it was no better, and over all
+  carriers its error is larger: old shipments count for little, so fewer carry the
+  estimate.
 - *Cautious* uses the top of the 95 % range. It asks the carrier to prove itself. In
   the benchmark it picked worse, because it avoids good carriers with short records.
   It fits only when one late delivery is a disaster.
+
+**Could the gap be chance?** Two carriers late 1 of 4 and 3 of 4 times look very
+different, but with eight shipments that happens often by luck. Fisher's exact test
+answers: if both were equally punctual, how often would the late shipments be split
+at least this unevenly? It counts every way to share the late shipments between the
+two and adds the chances of those no more likely than the one seen. Under 5 % the
+gap is called probably real. The lane page shows this chance for every carrier
+against the first. A high chance does not mean the ranking is wrong; it means the
+lane's own record is too short, and the blended rate leans on the carrier's record
+on all lanes.
 
 **Break-even.** Risk cost is a straight line in the late cost: freight is where it
 starts, the late rate is how steep it is. The cheapest carrier wins at zero and more

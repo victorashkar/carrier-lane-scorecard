@@ -86,6 +86,13 @@ With 150 for a late delivery:
 A1 wins by 3.36. B1 costs 26.275 more freight and is late 15.28 points less often,
 so it wins once a late delivery costs more than 26.275 / 0.1528 = **171.98**.
 
+**Could the gap be chance?** On the lane A1 was late 1 of 2 times and B1 0 of 2.
+There was one late shipment among four. If both carriers were equally punctual it
+would be A1's with chance 2 in 4 and B1's with chance 2 in 4; both shares are as
+likely as the one seen, so the chance of a gap at least this large is **100 %**
+(Fisher's exact test). Four shipments cannot tell the two apart, which is why the late
+rates above lean so much on the wider records.
+
 ## 5. Invoices
 
 - I1, I3 and I4 agree with the tariff.
