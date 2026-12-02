@@ -34,6 +34,21 @@ a decimal fraction.
 
 The tariff used is the one valid on the ship date, not today's.
 
+**Fuel.** Diesel prices move every week, so carriers rarely fix the fuel surcharge.
+They publish a table: a percentage at a base diesel price, and a step up for every
+5 cents above it (a step down below it, never under zero). The price used is the
+average published for the week of the ship date (`fuel.py`). A carrier without a
+table, or a ship date before the first price, gets its fixed percentage from
+`carriers.csv`.
+
+| fuel method | use it when |
+|---|---|
+| fuel table | the carrier bills by a fuel table, which is the usual case |
+| fixed rate | the contract fixes the percentage |
+
+Auditing table-billed invoices with a fixed rate is wrong in a costly way: in the
+benchmark it flagged more than six times as many invoices, 85 % of them correct.
+
 ## On-time figures (`kpi.py`, `transit.py`, `control_chart.py`)
 
 A shipment is judged once its promised date has passed. Before that it is open, even
@@ -137,7 +152,8 @@ cannot be checked and is listed apart from the amounts to claim.
 To name a likely cause, the program makes each known mistake on purpose: forget the
 weight break, use last period's tariff, use another fuel rate, add a fee. If one gives
 the billed amount to the cent, that is the likely cause. Two mistakes can give the
-same amount, so it is a question to ask and not a proof.
+same amount, so it is a question to ask and not a proof. A wrong fuel rate is
+looked for in quarter points either side of the rate the fuel table gives.
 
 ## Scorecard (`scorecard.py`)
 

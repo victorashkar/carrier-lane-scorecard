@@ -194,8 +194,8 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 - Synthetic data has tidy causes. Real tariffs, delays and invoices are messier, so the
   accuracy figures say the method works on this model, not that it would reach them
   elsewhere.
-- Pricing is a simplified less-than-truckload tariff: no freight classes, discounts or
-  lane fuel tables.
+- Pricing is a simplified less-than-truckload tariff: no freight classes or discounts.
+  A carrier has one fuel table for all lanes, and diesel has one national price a week.
 - The award counts shipments, not weight or trucks, and assumes the next period ships
   what the last one did. A carrier's price and service do not change with the volume
   it is given.

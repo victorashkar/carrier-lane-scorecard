@@ -37,6 +37,14 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual(prices, {"S1": [16500, 19200], "S2": [19800, 23040],
                                   "S3": [31680, 36000], "S4": [12150, 12400]})
 
+    def test_fuel_by_the_week(self):
+        self.db.execute("INSERT INTO fuel_schedules VALUES ('A1', 3000, 1000, 50, 25)")
+        self.db.execute("INSERT INTO diesel_prices VALUES ('2025-03-03', 3870)")
+        tariff = TariffBook(self.db).find("CHI", "DAL", "2025-03-03")["A1"]
+        s1 = self.db.execute("SELECT * FROM shipments WHERE shipment_id = 'S1'").fetchone()
+        self.assertEqual(tariff.fuel_bp, 1425)
+        self.assertEqual(quote_shipment(tariff, s1).total_cents, 17138)
+
     def test_service(self):
         a1, b1 = on_time(self.db, "carrier", AS_OF)
         self.assertEqual((a1.on_time, a1.in_full, a1.late_days), (1, 1, 4))

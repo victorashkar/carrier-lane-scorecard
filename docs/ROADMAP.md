@@ -5,19 +5,18 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Fuel surcharge from a weekly diesel price table instead of one percentage.
-2. Freight classes from density, negotiated discounts, and an absolute minimum charge;
+1. Freight classes from density, negotiated discounts, and an absolute minimum charge;
    compared with the flat per-cwt tariff used now.
-3. Recent shipments should count more in late rates. Test it on generated data with a
+2. Recent shipments should count more in late rates. Test it on generated data with a
    carrier that gets worse half way through the year.
-4. Upload of a new file adds to the old one instead of replacing it, so that a month
+3. Upload of a new file adds to the old one instead of replacing it, so that a month
    can be added to a year.
-5. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
+4. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
    filing deadline.
-6. A test of whether two carriers really differ in late rate, shown next to the ranking.
-7. Tender acceptance: a first choice that refuses loads is not a first choice.
-8. Delivery time windows, and moving stops between routes after the savings step.
-9. Downloads for the Months and Transit tables; a page with the benchmark results.
+5. A test of whether two carriers really differ in late rate, shown next to the ranking.
+6. Tender acceptance: a first choice that refuses loads is not a first choice.
+7. Delivery time windows, and moving stops between routes after the savings step.
+8. Downloads for the Months and Transit tables; a page with the benchmark results.
 
 ## Known weak points
 
@@ -44,3 +43,5 @@ matters. Finished items move to the bottom.
 - Worked example with tests; plain explanation of every part
 - Award of all lanes within carrier capacity: lane by lane, regret rule and min-cost
   flow, a share kept for a second carrier, and the value of one more truck
+- Fuel surcharge from each carrier's fuel table and the weekly diesel price, with the
+  fixed rate kept for contracts that fix it

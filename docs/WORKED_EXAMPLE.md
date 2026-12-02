@@ -45,6 +45,14 @@ All of them, each carrier pricing every shipment:
 | S4 | 121.50 | minimum 70, + 14 + 40 = 124.00 |
 | average | 801.30 / 4 = **200.325** | 906.40 / 4 = **226.60** |
 
+**Fuel by the week.** The files give A1 a fixed 10 % fuel rate. Most carriers
+instead publish a fuel table and bill by the diesel price of the ship week. Suppose
+A1's table were 10 % at $3.00 a gallon plus 0.25 % for every full 5 cents above it,
+and diesel was $3.870 in the week of 3 March. That is 87 cents above, 17 full steps,
+so 10 + 17 x 0.25 = 14.25 %. S1 would then cost 150 + 14.25 % x 150 = 150 + 21.375,
+rounded half up to **171.38** instead of 165.00. (Upload a `fuel_schedules.csv` and a
+`diesel_prices.csv` to price this way; without them the fixed rate applies.)
+
 ## 2. On time, report date 31 December 2025
 
 | | A1 | B1 | both |
