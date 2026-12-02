@@ -109,17 +109,3 @@ def summarise(findings):
         counts[finding.kind] += 1
         cents[finding.kind] += finding.difference_cents
     return {kind: (counts[kind], cents[kind]) for kind in sorted(counts)}
-
-
-def claims_by_carrier(findings):
-    """{carrier: (overcharges, other bills not owed)} in cents, for claims to each carrier."""
-    claims = {}
-    for finding in findings:
-        if finding.difference_cents > 0:
-            over, not_owed = claims.get(finding.carrier_id, (0, 0))
-            if finding.kind == "OVERCHARGE":
-                over += finding.difference_cents
-            else:
-                not_owed += finding.difference_cents
-            claims[finding.carrier_id] = over, not_owed
-    return dict(sorted(claims.items()))

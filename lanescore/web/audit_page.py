@@ -1,7 +1,8 @@
 """Invoices that differ from the tariff, and the correct price of one of them."""
 from flask import Blueprint, render_template, request
 
-from ..audit import audit_invoices, claims_by_carrier, summarise
+from ..audit import audit_invoices, summarise
+from ..claims import claims_by_carrier
 from ..explain import usd
 from ..invoice_lines import expected_lines, line_differences
 from ..money import format_usd

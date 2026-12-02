@@ -1,6 +1,7 @@
 import unittest
 
-from lanescore.audit import audit_invoices, claims_by_carrier, summarise
+from lanescore.audit import audit_invoices, summarise
+from lanescore.claims import claims_by_carrier
 from lanescore.tariffs import TariffBook
 from tests.helpers import add_rate, add_shipment, make_db
 
