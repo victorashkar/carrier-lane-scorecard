@@ -261,7 +261,7 @@ def dirty_rows(rng, rows):
 
 
 def make_invoices(rng, folder):
-    """One invoice per delivered shipment; about 5 % of them carry an error.
+    """One invoice per delivered shipment, with its lines; about 5 % carry an error.
 
     Prices come from a separate straight calculation here rather than from
     rating.quote(), so the audit is checked against a second implementation.
@@ -282,7 +282,7 @@ def make_invoices(rng, folder):
     with (folder / "shipments.csv").open(newline="", encoding="utf-8") as handle:
         shipments = [r for r in csv.DictReader(handle) if r["delivered_date"]]
 
-    rows, truth, seen = [], [], set()
+    rows, lines, truth, seen = [], [], [], set()
     for s in shipments:
         if s["shipment_id"].startswith("BAD") or s["shipment_id"] in seen:
             continue
@@ -295,31 +295,36 @@ def make_invoices(rng, folder):
         options = [_round(Decimal(max(weight, int(b["min_weight_lb"])))
                           * Decimal(b["rate_per_cwt_usd"]) / 100) for b in breaks]
         base = max(min(options), Decimal(breaks[0]["min_charge_usd"]))
-        extras = sum((fees[s["carrier_id"], c] for c in s["accessorials"].split(";") if c),
-                     Decimal(0))
-        total = base + _round(base * fuel / 100) + extras
+        charges = {"LINEHAUL": base, "FUEL": _round(base * fuel / 100)}
+        charges.update((c, fees[s["carrier_id"], c]) for c in s["accessorials"].split(";") if c)
+        total = sum(charges.values())
 
         error = rng.choice(INVOICE_ERRORS) if rng.random() < 0.05 else ""
         billed = total
         if error == "FUEL":  # surcharge billed two points too high
-            billed = base + _round(base * (fuel + 2) / 100) + extras
+            charges["FUEL"] = _round(base * (fuel + 2) / 100)
         elif error == "FIRST_BREAK":  # weight discount forgotten
             first = max(options[0], Decimal(breaks[0]["min_charge_usd"]))
-            billed = first + _round(first * fuel / 100) + extras
+            charges.update(LINEHAUL=first, FUEL=_round(first * fuel / 100))
         elif error == "EXTRA_FEE":
-            billed = total + fees[s["carrier_id"], "LIFTGATE"]
-        elif error == "TYPO":  # billed $10 too little
+            charges["LIFTGATE"] = charges.get("LIFTGATE", 0) + fees[s["carrier_id"], "LIFTGATE"]
+        if error != "TYPO":
+            billed = sum(charges.values())
+        else:  # the total typed $10 too low; the lines are right
             billed = total - 10
-        invoice_id = f"I{len(rows) + 1:06d}"
-        rows.append((invoice_id, s["shipment_id"], s["carrier_id"], billed))
+        invoice_ids = [f"I{len(rows) + 1:06d}"]
+        rows.append((invoice_ids[0], s["shipment_id"], s["carrier_id"], billed))
         if billed != total:
-            truth.append((invoice_id, error, billed - total))
+            truth.append((invoice_ids[0], error, billed - total))
         if error == "DUPLICATE":
-            invoice_id = f"I{len(rows) + 1:06d}"
-            rows.append((invoice_id, s["shipment_id"], s["carrier_id"], billed))
-            truth.append((invoice_id, error, billed))
+            invoice_ids.append(f"I{len(rows) + 1:06d}")
+            rows.append((invoice_ids[1], s["shipment_id"], s["carrier_id"], billed))
+            truth.append((invoice_ids[1], error, billed))
+        lines += [(invoice_id, charge, amount) for invoice_id in invoice_ids
+                  for charge, amount in charges.items()]
     write_csv(folder / "invoices.csv",
               ["invoice_id", "shipment_id", "carrier_id", "billed_usd"], rows)
+    write_csv(folder / "invoice_lines.csv", ["invoice_id", "charge", "amount_usd"], lines)
     write_csv(folder / "truth_invoices.csv", ["invoice_id", "error", "difference_usd"], truth)
 
 

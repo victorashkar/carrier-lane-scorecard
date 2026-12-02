@@ -10,6 +10,7 @@ from lanescore.class_tariff import read_offers
 from lanescore.fuel import read_fuel
 from lanescore.generate import delay_days, generate, true_late_probability
 from lanescore.load import load_file
+from lanescore.money import to_cents
 
 
 class GenerateTests(unittest.TestCase):
@@ -72,6 +73,24 @@ class GenerateTests(unittest.TestCase):
             self.assertLess(tariff.breaks_by_class["70"][0].cents_per_cwt, class_100)
             self.assertGreater(tariff.breaks_by_class["175"][0].cents_per_cwt, class_100)
         self.assertEqual(sorted(offers), [f"C{n}" for n in range(1, 9)])
+
+    def test_invoice_lines_add_up_except_for_typing_errors(self):
+        folder = self.folder(shipments=3000)
+
+        def rows(name):
+            with (folder / name).open(newline="") as handle:
+                return list(csv.DictReader(handle))
+
+        listed = {}
+        for line in rows("invoice_lines.csv"):
+            listed[line["invoice_id"]] = listed.get(line["invoice_id"], 0) + to_cents(
+                line["amount_usd"])
+        typos = {r["invoice_id"] for r in rows("truth_invoices.csv") if r["error"] == "TYPO"}
+        invoices = rows("invoices.csv")
+        self.assertEqual(set(listed), {r["invoice_id"] for r in invoices})
+        for invoice in invoices:
+            gap = listed[invoice["invoice_id"]] - to_cents(invoice["billed_usd"])
+            self.assertEqual(gap, 1000 if invoice["invoice_id"] in typos else 0)
 
     def test_true_probability_matches_simulation(self):
         rng = random.Random(1)

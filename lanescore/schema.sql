@@ -100,3 +100,11 @@ CREATE TABLE invoices (
     carrier_id   TEXT NOT NULL REFERENCES carriers,
     billed_cents INTEGER NOT NULL
 );
+
+-- The charges listed on a bill: LINEHAUL, FUEL or a service code. Optional.
+CREATE TABLE invoice_lines (
+    invoice_id   TEXT NOT NULL REFERENCES invoices,
+    charge       TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    PRIMARY KEY (invoice_id, charge)
+);

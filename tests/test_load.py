@@ -106,6 +106,14 @@ class LoadTests(unittest.TestCase):
             "50, 55, 60, 65, 70, 85, 92.5, 100, 125, 175, 250, 300, 400",
             "breaks the rule discount_bp BETWEEN 0 AND 10000"])
 
+    def test_invoice_lines_name_an_unknown_invoice(self):
+        self.load("shipments.csv", HEADER + GOOD)
+        self.load("invoices.csv", "invoice_id,shipment_id,carrier_id,billed_usd\nI1,S1,C1,10\n")
+        loaded, rejects = self.load("invoice_lines.csv", (
+            "invoice_id,charge,amount_usd\nI1,LINEHAUL,9\nI1,FUEL,1\nI2,FUEL,1\n"))
+        self.assertEqual(loaded, 2)
+        self.assertEqual([r.reason for r in rejects], ["unknown invoice I2"])
+
     def test_missing_and_unreadable_files_are_named(self):
         with self.assertRaisesRegex(ValueError, "rates.csv is missing"):
             load_file(self.db, self.folder / "rates.csv")

@@ -112,14 +112,22 @@ FILES = {
         "carrier_id": ("carrier_id", _text),
         "billed_usd": ("billed_cents", to_cents),
     }),
+    "invoice_lines.csv": ("invoice_lines", {
+        "invoice_id": ("invoice_id", _text),
+        "charge": ("charge", _text),
+        "amount_usd": ("amount_cents", to_cents),
+    }),
 }
 
 
 # Without these files the rest still works: no capacity file means no limits,
 # without a fuel table or diesel prices the carrier's fixed fuel percentage applies,
-# and without a base tariff and discounts there are no offers to compare.
+# without a base tariff and discounts there are no offers to compare, and bills
+# without lines are checked by their total only.
 OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv", "base_rates.csv",
-            "discounts.csv"}
+            "discounts.csv", "invoice_lines.csv"}
+# The column a file's foreign key is on, when it is not carrier_id.
+REFERENCE = {"invoice_lines.csv": "invoice_id"}
 
 
 def _parse(row, columns):
@@ -135,11 +143,12 @@ def _parse(row, columns):
     return values
 
 
-def _explain(error, values):
+def _explain(error, values, file_name):
     """Say in the user's words which database rule a row broke."""
     text = str(error)
     if text.startswith("FOREIGN KEY"):
-        return f"unknown carrier {values['carrier_id']}"
+        column = REFERENCE.get(file_name, "carrier_id")
+        return f"unknown {column.removesuffix('_id')} {values[column]}"
     if text.startswith("UNIQUE"):
         return "duplicate: a row with the same key was already loaded"
     if text.startswith("CHECK"):
@@ -174,7 +183,8 @@ def load_file(connection, path):
                     connection.execute(sql, _parse(row, columns))
                     loaded += 1
                 except sqlite3.IntegrityError as error:
-                    rejects.append(Reject(path.name, reader.line_num, _explain(error, row)))
+                    reason = _explain(error, row, path.name)
+                    rejects.append(Reject(path.name, reader.line_num, reason))
                 except (ValueError, OverflowError) as error:
                     rejects.append(Reject(path.name, reader.line_num, str(error)))
         except UnicodeDecodeError:
