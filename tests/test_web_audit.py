@@ -1,6 +1,7 @@
 import csv
 import io
 import unittest
+from datetime import date, timedelta
 
 from tests.web_case import WebCase
 
@@ -47,7 +48,33 @@ class AuditPageTests(WebCase):
         self.assertNotIn('<tr class="flag"><td>LINEHAUL</td>', detail)
         self.assertIn("Likely cause: FUEL", detail)
 
+    def test_claim_file_holds_everything_to_claim_from_a_carrier(self):
+        text = self.page("/audit/")
+        self.assertIn("Claims to file, as of", text)
+        carrier = self.rows(kind="OVERCHARGE")[0]["carrier_id"]
+        rows = list(csv.DictReader(io.StringIO(self.page(f"/audit/claims/{carrier}.csv"))))
+        owed = [r for r in self.rows() if r["carrier_id"] == carrier
+                and float(r["difference_usd"]) > 0]
+        self.assertEqual(sorted(r["invoice_id"] for r in rows),
+                         sorted(r["invoice_id"] for r in owed))
+        deadlines = [r["file_by"] for r in rows if r["file_by"]]
+        self.assertEqual(deadlines, sorted(deadlines))
+
+    def test_a_short_window_makes_claims_too_late(self):
+        carrier = self.rows(kind="OVERCHARGE")[0]["carrier_id"]
+        rows = list(csv.DictReader(io.StringIO(
+            self.page(f"/audit/claims/{carrier}.csv", window="30", as_of="2025-12-31"))))
+        for row in rows:
+            if row["delivered"]:
+                self.assertEqual(int(row["days_left"]),
+                                 (date.fromisoformat(row["delivered"]) + timedelta(days=30)
+                                  - date(2025, 12, 31)).days)
+        self.assertTrue(any(int(r["days_left"]) < 0 for r in rows if r["days_left"]))
+        self.assertIn("nothing to claim from C99", self.page("/audit/claims/C99.csv", status=400))
+
     def test_wrong_input(self):
+        self.assertIn("Filing window: must be from 1",
+                      self.page("/audit/", status=400, window="0"))
         self.assertIn("Tolerance", self.page("/audit/", status=400, tolerance="-5"))
         self.assertIn("Finding", self.page("/audit/", status=400, kind="ODD"))
         self.assertIn("no invoice X1", self.page("/audit/X1", status=400))

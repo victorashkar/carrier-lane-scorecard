@@ -5,6 +5,8 @@
   <label>Tolerance, USD <input name="tolerance" value="{{ result.tolerance|usd }}" inputmode="decimal"></label>
   <label>Finding <select name="kind">{% for name in kinds %}<option{% if name == result.kind %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <label>Fuel <select name="fuel">{% for name in fuels %}<option{% if name == result.fuel %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Filing window, days after delivery <input name="window" value="{{ result.window }}" inputmode="numeric"></label>
+  <label>Report date <input type="date" name="as_of" value="{{ result.as_of or '' }}"></label>
   <button>Audit</button>
 </form>
 <p class="soft">Fuel table prices fuel from each carrier's table and the diesel price of the ship week, as carriers bill it.
@@ -28,10 +30,25 @@
   <p class="soft">"Bills not owed" are duplicates, bills from the wrong carrier and bills for unknown shipments. Undercharges are not set against claims.</p>
 </section>
 {% endif %}
+{% if carriers %}
+<section>
+  <h2>Claims to file, as of {{ result.as_of }}</h2>
+  <table>
+    <thead><tr><th>Carrier</th><th class="num">Bills in time</th><th class="num">To claim, USD</th><th>File the first by</th><th class="num">Bills too late</th><th class="num">Lost, USD</th><th>Claim file</th></tr></thead>
+    <tbody>{% for c in carriers %}
+      <tr><td>{{ c.carrier_id }}</td><td class="num">{{ c.items|length }}</td><td class="num">{{ c.claim_cents|usd }}</td>
+        <td>{{ c.first_deadline or "now" }}</td><td class="num">{{ c.late|length }}</td><td class="num">{{ c.lost_cents|usd }}</td>
+        <td><a href="{{ url_for('audit.claim_file', carrier_id=c.carrier_id, **query) }}">CSV</a></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">A claim must reach the carrier within the filing window, which the contract or the carrier's rules set; it counts here from the delivery date.
+    Bills for shipments that are not in the data have no delivery date and should be filed now. The claim file lists every bill, the most urgent first, those already too late included.</p>
+</section>
+{% endif %}
 <section>
   <h2>Invoices</h2>
   <p>{% if result.chosen|length > shown %}The first {{ shown }} of {{ result.chosen|length }} are shown. {% endif %}
-    <a href="{{ url_for('audit.export', tolerance=result.tolerance|usd, kind=result.kind, fuel=result.fuel) }}">Download all {{ result.chosen|length }} as CSV</a></p>
+    <a href="{{ url_for('audit.export', **query) }}">Download all {{ result.chosen|length }} as CSV</a></p>
   <div class="scroll">
   <table>
     <thead><tr><th>Invoice</th><th>Carrier</th><th>Finding</th><th class="num">Billed</th><th class="num">Expected</th><th class="num">Difference</th><th>Likely cause</th></tr></thead>

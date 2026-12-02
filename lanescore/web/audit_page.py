@@ -2,8 +2,9 @@
 from flask import Blueprint, render_template, request
 
 from ..audit import audit_invoices, summarise
-from ..claims import claims_by_carrier
+from ..claims import DEFAULT_WINDOW_DAYS, by_carrier, claim_items, claims_by_carrier
 from ..explain import usd
+from ..kpi import latest_date
 from ..invoice_lines import expected_lines, line_differences
 from ..money import format_usd
 from ..quote_steps import quote_steps
@@ -11,7 +12,7 @@ from ..rating import NoPrice, quote, service_codes
 from ..tariffs import TariffBook
 from .charts import stacked_bars
 from .export import csv_download
-from .inputs import InputError, money, one_of
+from .inputs import InputError, iso_date, money, one_of, whole_number
 from .store import open_data
 
 pages = Blueprint("audit", __name__, url_prefix="/audit")
@@ -33,13 +34,24 @@ def _findings():
     tolerance = money(request.args, "tolerance", "Tolerance", 100, 1000_00)
     kind = one_of(request.args, "kind", "Finding", [ALL, *MEANING], ALL)
     fuel = one_of(request.args, "fuel", "Fuel", list(FUEL), "fuel table")
+    window = whole_number(request.args, "window", "Filing window", DEFAULT_WINDOW_DAYS, 1, 3650)
     with open_data() as connection:
+        as_of = iso_date(request.args, "as_of", "Report date", latest_date(connection))
         findings = audit_invoices(connection, TariffBook(connection, FUEL[fuel]), tolerance)
         billed = connection.execute(
             "SELECT COUNT(*), COALESCE(SUM(billed_cents), 0) FROM invoices").fetchone()
+        delivered = dict(connection.execute(
+            "SELECT shipment_id, delivered_date FROM shipments").fetchall())
+    claims = claim_items(findings, delivered, as_of, window) if as_of else []
     return {"tolerance": tolerance, "kind": kind, "fuel": fuel, "all": findings,
-            "billed": tuple(billed),
+            "billed": tuple(billed), "window": window, "as_of": as_of, "claims": claims,
             "chosen": [f for f in findings if kind in (ALL, f.kind)]}
+
+
+def _query(result):
+    """The inputs of a result, for links that must give the same findings."""
+    return {"tolerance": format_usd(result["tolerance"]), "kind": result["kind"],
+            "fuel": result["fuel"], "window": result["window"], "as_of": result["as_of"]}
 
 
 @pages.get("/")
@@ -50,7 +62,24 @@ def index():
         (carrier_id, over, not_owed) for carrier_id, (over, not_owed) in claims.items()], usd)
     return render_template(
         "audit.html", result=result, summary=summarise(result["all"]), meaning=MEANING,
-        kinds=[ALL, *MEANING], fuels=FUEL, chart=chart if claims else None, shown=SHOWN)
+        kinds=[ALL, *MEANING], fuels=FUEL, chart=chart if claims else None, shown=SHOWN,
+        carriers=by_carrier(result["claims"]), query=_query(result))
+
+
+@pages.get("/claims/<carrier_id>.csv")
+def claim_file(carrier_id):
+    """Every bill to claim from one carrier, with its deadline, the most urgent first."""
+    items = [i for i in _findings()["claims"] if i.finding.carrier_id == carrier_id]
+    if not items:
+        raise InputError(f"there is nothing to claim from {carrier_id}")
+    return csv_download(f"claim_{carrier_id}.csv", [
+        "invoice_id", "shipment_id", "finding", "delivered", "file_by", "days_left",
+        "billed_usd", "due_usd", "claim_usd", "reason"], [
+        (i.finding.invoice_id, i.finding.shipment_id, i.finding.kind, i.delivered or "",
+         i.deadline or "", "" if i.days_left is None else i.days_left,
+         format_usd(i.finding.billed_cents), format_usd(i.finding.expected_cents),
+         format_usd(i.finding.difference_cents),
+         i.finding.cause or MEANING[i.finding.kind]) for i in items])
 
 
 @pages.get("/export.csv")
