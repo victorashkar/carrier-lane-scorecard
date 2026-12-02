@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 from lanescore.stops import (
-    Stop, Truck, fits, nearest_stop_routes, plan, read_stops, route_km, route_minutes,
-    savings_routes, total_km, two_opt,
+    Stop, Truck, arrivals, fits, late_stops, nearest_stop_routes, plan, read_stops, route_km,
+    route_minutes, savings_routes, total_km, two_opt,
 )
 
 
@@ -27,6 +27,45 @@ class RouteMathTests(unittest.TestCase):
         fixed = two_opt(crossed)
         self.assertLess(route_km(fixed), route_km(crossed))
         self.assertAlmostEqual(route_km(fixed), 40)
+
+
+class WindowTests(unittest.TestCase):
+    """At 60 km/h a kilometre takes a minute. A opens at 30 and closes at 40;
+    B closes at 25."""
+
+    TRUCK = Truck(speed_kmh=60)
+    A = Stop("A", 10, 0, 100, 10, open_min=30, close_min=40)
+    B = Stop("B", 20, 0, 100, 5, close_min=25)
+
+    def test_early_truck_waits(self):
+        # A at 10, waits until 30, leaves at 40, back at 50.
+        self.assertEqual(arrivals([self.A], self.TRUCK), ([10.0], 50.0))
+        self.assertEqual(route_minutes([self.A], self.TRUCK), 50)
+
+    def test_order_decides_whether_a_window_is_kept(self):
+        # A then B: B is reached at 40 + 10 = 50, after it closes at 25.
+        self.assertEqual(late_stops([self.A, self.B], self.TRUCK), [self.B])
+        self.assertFalse(fits([self.A, self.B], self.TRUCK))
+        # B then A: B at 20, leaves 25, A at 35 inside its window, back at 45 + 10 = 55.
+        self.assertEqual(arrivals([self.B, self.A], self.TRUCK), ([20.0, 35.0], 55.0))
+        self.assertTrue(fits([self.B, self.A], self.TRUCK))
+
+    def test_planner_joins_them_in_the_order_that_works(self):
+        route, = plan([self.A, self.B], self.TRUCK)
+        self.assertEqual([s.stop_id for s in route], ["B", "A"])
+
+    def test_two_opt_keeps_windows(self):
+        # The crossing from RouteMathTests: uncrossed is 40 km instead of 50.3, but it
+        # reaches C at minute 32 instead of 25.1, after C closes at 26.
+        a, b, c, d = (Stop(n, x, y, 1, 1, close_min=26 if n == "C" else None)
+                      for n, x, y in (("A", 0, 10), ("B", 10, 10), ("C", 10, 0), ("D", 5, 0)))
+        kept = two_opt([a, c, b, d], self.TRUCK)
+        self.assertEqual([s.stop_id for s in kept], ["A", "C", "B", "D"])
+        self.assertAlmostEqual(route_km(two_opt([a, c, b, d], Truck(speed_kmh=1000))), 40)
+
+    def test_stop_that_closes_too_early_is_named(self):
+        with self.assertRaisesRegex(ValueError, "stop B closes at minute 25"):
+            plan([Stop("B", 30, 0, 100, 5, close_min=25)], self.TRUCK)
 
 
 class PlanTests(unittest.TestCase):

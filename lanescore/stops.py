@@ -3,12 +3,17 @@
 Start with one truck per stop. Joining two routes end to end saves the distance
     d(terminal, i) + d(terminal, j) - d(i, j)
 so joins are tried from the largest saving down, and kept only if the combined
-route still fits the truck's weight limit and the driver's working time.
+route still fits the truck's weight limit, the driver's working time and every
+stop's delivery window.
+
+Times are minutes after the truck leaves the terminal. A truck that arrives before
+a stop opens waits; one that would arrive after it closes cannot take that order.
 """
 import csv
 from dataclasses import dataclass
 from math import hypot, isfinite
 from pathlib import Path
+from typing import Optional
 
 TERMINAL = (0.0, 0.0)
 
@@ -20,6 +25,8 @@ class Stop:
     y_km: float
     weight_lb: int
     service_min: int
+    open_min: int = 0  # earliest start of the delivery
+    close_min: Optional[int] = None  # latest arrival; None for any time in the shift
 
 
 @dataclass(frozen=True)
@@ -43,13 +50,33 @@ def route_km(route):
     return sum(distance(a, b) for a, b in zip(points, points[1:]))
 
 
+def arrivals(route, truck):
+    """(minute the truck arrives at each stop, minute it is back at the terminal)."""
+    clock, here, arrived = 0.0, TERMINAL, []
+    for stop in route:
+        clock += distance(here, position(stop)) / truck.speed_kmh * 60
+        arrived.append(clock)
+        clock = max(clock, stop.open_min) + stop.service_min
+        here = position(stop)
+    return arrived, clock + distance(here, TERMINAL) / truck.speed_kmh * 60
+
+
 def route_minutes(route, truck):
-    return route_km(route) / truck.speed_kmh * 60 + sum(s.service_min for s in route)
+    """Driving, waiting for stops to open, and service."""
+    return arrivals(route, truck)[1]
+
+
+def late_stops(route, truck):
+    """Stops the route reaches after they close."""
+    arrived, _ = arrivals(route, truck)
+    return [s for s, minute in zip(route, arrived)
+            if s.close_min is not None and minute > s.close_min + 1e-9]
 
 
 def fits(route, truck):
     return (sum(s.weight_lb for s in route) <= truck.capacity_lb
-            and route_minutes(route, truck) <= truck.shift_min)
+            and route_minutes(route, truck) <= truck.shift_min
+            and not late_stops(route, truck))
 
 
 def require_each_fits(stops, truck):
@@ -57,6 +84,9 @@ def require_each_fits(stops, truck):
         if stop.weight_lb > truck.capacity_lb:
             raise ValueError(f"stop {stop.stop_id} weighs {stop.weight_lb} lb, more than one "
                              f"truck carries ({truck.capacity_lb} lb)")
+        if late_stops([stop], truck):
+            raise ValueError(f"stop {stop.stop_id} closes at minute {stop.close_min}, before "
+                             "a truck driving straight there can arrive")
         if not fits([stop], truck):
             raise ValueError(
                 f"stop {stop.stop_id} needs {route_minutes([stop], truck):.0f} minutes on its "
@@ -109,16 +139,19 @@ def savings_routes(stops, truck):
             continue
         left = first if first[-1] == i else first[::-1]
         right = second if second[0] == j else second[::-1]
-        joined = left + right
-        if fits([stops[k] for k in joined], truck):
-            for k in joined:
-                route_of[k] = joined
+        # With delivery windows the direction matters, so the reverse is tried too.
+        for joined in (left + right, right[::-1] + left[::-1]):
+            if fits([stops[k] for k in joined], truck):
+                for k in joined:
+                    route_of[k] = joined
+                break
     unique = {id(route): route for route in route_of.values()}
     return [[stops[k] for k in route] for route in unique.values()]
 
 
-def two_opt(route):
-    """Reverse stretches of a route while that makes it shorter."""
+def two_opt(route, truck=Truck()):
+    """Reverse stretches of a route while that makes it shorter and it still fits:
+    a shorter route can reach a stop after it closes."""
     best = list(route)
     improved = True
     while improved:
@@ -126,14 +159,14 @@ def two_opt(route):
         for start in range(len(best) - 1):
             for end in range(start + 1, len(best)):
                 candidate = best[:start] + best[start:end + 1][::-1] + best[end + 1:]
-                if route_km(candidate) < route_km(best) - 1e-9:
+                if route_km(candidate) < route_km(best) - 1e-9 and fits(candidate, truck):
                     best, improved = candidate, True
     return best
 
 
 def plan(stops, truck=Truck()):
-    """Savings routes, each tidied with 2-opt. 2-opt never adds time or weight."""
-    return [two_opt(route) for route in savings_routes(stops, truck)]
+    """Savings routes, each tidied with 2-opt."""
+    return [two_opt(route, truck) for route in savings_routes(stops, truck)]
 
 
 def total_km(routes):
