@@ -8,6 +8,7 @@ from lanescore.award import LaneDemand, by_regret, cheapest, lane_by_lane
 from lanescore.award_explain import capacity_value
 from lanescore.compare import compare_all
 from lanescore.explain import chance_of_gap
+from lanescore.claims import by_carrier, claim_items
 from lanescore.class_tariff import read_offers
 from lanescore.kpi import on_time
 from lanescore.load import load_directory
@@ -77,11 +78,22 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual(chance_of_gap(*lane.options), 1.0)
 
     def test_invoices(self):
-        found = [(f.invoice_id, f.kind, f.difference_cents, f.cause)
-                 for f in audit_invoices(self.db, self.book)]
-        self.assertEqual(found, [
-            ("I2", "OVERCHARGE", 6600, "weight break discount not applied"),
+        findings = audit_invoices(self.db, self.book)
+        self.assertEqual([(f.invoice_id, f.kind, f.difference_cents, f.cause)
+                          for f in findings], [
+            ("I2", "OVERCHARGE", 6600, "LINEHAUL 60.00 too high (240.00 for 180.00); "
+                                       "FUEL 6.00 too high (24.00 for 18.00)"),
             ("I5", "DUPLICATE", 36000, "")])
+        replayed = audit_invoices(self.db, self.book, use_lines=False)[0]
+        self.assertEqual(replayed.cause, "weight break discount not applied")
+
+        delivered = dict(self.db.execute("SELECT shipment_id, delivered_date FROM shipments"))
+        items = claim_items(findings, delivered, AS_OF, 180)
+        self.assertEqual([(i.finding.invoice_id, i.deadline, i.days_left) for i in items],
+                         [("I5", "2025-09-01", -121), ("I2", "2025-09-06", -116)])
+        in_time = claim_items(findings, delivered, "2025-09-01", 180)
+        self.assertEqual(by_carrier(in_time)[0].claim_cents, 6600)
+        self.assertEqual(by_carrier(in_time)[1].claim_cents, 36000)
 
     def test_stops(self):
         route, = plan(read_stops(FOLDER / "stops.csv"))

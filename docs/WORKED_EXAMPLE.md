@@ -1,7 +1,7 @@
 # Worked example
 
 Four made-up shipments on one lane, small enough to check with a calculator. The
-files are in `docs/worked_example/`; upload all nine on the Data page, or run
+files are in `docs/worked_example/`; upload all ten on the Data page, or run
 `python3 -m lanescore load --data docs/worked_example` (this also writes a
 database there). The data is synthetic. `tests/test_worked_example.py` checks
 every figure below.
@@ -99,6 +99,18 @@ rates above lean so much on the wider records.
 - I2 bills 264.00 for S2. The tariff gives 198.00, so it is 66.00 too high. The
   first break gives 6 x 40 = 240, + 24 fuel = 264: the weight break was forgotten.
 - I5 bills S3 a second time: 360.00 is not owed.
+
+I2 also lists its charges (`invoice_lines.csv`): linehaul 240.00 and fuel 24.00.
+The tariff gives 180.00 and 18.00, so the bill itself shows where the 66.00 comes
+from: linehaul 60.00 too high and fuel 6.00 too high, because fuel is 10 % of a
+linehaul that was already wrong. Without lines the program has to guess the cause by
+replaying known mistakes, as above.
+
+**Deadlines.** With a filing window of 180 days after delivery, I5 (S3 delivered 5
+March) had to be claimed by 1 September and I2 (S2 delivered 10 March) by 6
+September. On the report date, 31 December, both are 121 and 116 days too late and
+the 426.00 is lost. Had the audit run on 1 September, B1 would have been sent a claim
+for 360.00 and A1 one for 66.00.
 
 ## 6. Stops
 
