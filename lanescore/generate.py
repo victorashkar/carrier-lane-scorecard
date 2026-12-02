@@ -45,6 +45,10 @@ CAPACITY_SHARE = {"C1": 0.20, "C2": 0.15, "C3": 0.12, "C4": 0.18,
 FUEL_BASE_USD, FUEL_STEP_USD, DIESEL_START = Decimal("3.00"), Decimal("0.05"), 3.60
 FUEL_STEP_PCT = {"C1": "0.25", "C2": "0.20", "C3": "0.30", "C4": "0.25",
                  "C5": "0.30", "C6": "0.20", "C7": "0.25", "C8": "0.30"}
+# From 1 July one carrier is delayed this many times as often, so that a full year
+# of history makes it look better than it now is. The truth file holds its new rate.
+WORSE_FROM = date(2025, 7, 1)
+WORSENS = {"C2": 2.5}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
@@ -152,12 +156,18 @@ def delay_days(rng, chance):
     return days
 
 
-def true_late_probability(offer, standard):
+def delay_chance(offer, shipped):
+    if shipped >= WORSE_FROM:
+        return min(0.9, offer["delay"] * WORSENS.get(offer["carrier_id"], 1))
+    return offer["delay"]
+
+
+def true_late_probability(offer, standard, shipped=YEAR_END):
     """Chance that delay_days() is larger than the slack before the promised day."""
     slack = standard - offer["transit"]
     if slack < 0:
         return 1.0
-    return offer["delay"] * 0.5 ** slack
+    return delay_chance(offer, shipped) * 0.5 ** slack
 
 
 def make_shipments(rng, lanes, folder, count):
@@ -170,7 +180,7 @@ def make_shipments(rng, lanes, folder, count):
         offer = rng.choice(lane["offers"])
         shipped = rng.choice(workdays)
         promised = calendar.add_workdays(shipped, lane["standard"])
-        delay = delay_days(rng, offer["delay"])
+        delay = delay_days(rng, delay_chance(offer, shipped))
         delivered = calendar.add_workdays(shipped, offer["transit"] + delay)
         lost = rng.random() < 0.002
         arrived = delivered <= YEAR_END and not lost

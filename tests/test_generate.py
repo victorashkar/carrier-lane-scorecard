@@ -2,6 +2,7 @@ import csv
 import random
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 from lanescore import db
@@ -58,14 +59,31 @@ class GenerateTests(unittest.TestCase):
 
     def test_true_probability_matches_simulation(self):
         rng = random.Random(1)
-        offer = {"delay": 0.4, "transit": 2}
+        offer = {"carrier_id": "C1", "delay": 0.4, "transit": 2}
         draws = 40000
         for standard in (2, 3, 4):
             late = sum(2 + delay_days(rng, 0.4) > standard for _ in range(draws)) / draws
             self.assertAlmostEqual(late, true_late_probability(offer, standard), delta=0.01)
 
     def test_too_slow_carrier_is_always_late(self):
-        self.assertEqual(true_late_probability({"delay": 0.1, "transit": 4}, 3), 1.0)
+        self.assertEqual(true_late_probability({"carrier_id": "C1", "delay": 0.1, "transit": 4}, 3),
+                         1.0)
+
+    def test_worsening_carrier_is_late_more_often_from_july(self):
+        offer = {"carrier_id": "C2", "delay": 0.2, "transit": 2}
+        self.assertEqual(true_late_probability(offer, 3, date(2025, 6, 30)), 0.1)
+        self.assertEqual(true_late_probability(offer, 3), 0.25)  # 0.2 x 2.5 / 2
+        folder = self.folder(shipments=6000)
+        with (folder / "shipments.csv").open(newline="") as handle:
+            rows = [r for r in csv.DictReader(handle) if r["carrier_id"] == "C2"
+                    and r["delivered_date"] and not r["shipment_id"].startswith("BAD")]
+
+        def late_share(first_half):
+            chosen = [r for r in rows if (r["ship_date"] < "2025-07-01") == first_half]
+            return sum(r["delivered_date"] > r["promised_date"] for r in chosen) / len(chosen)
+
+        # Less than 2.5 times, because shipments of a too-slow offer were always late.
+        self.assertGreater(late_share(False), 1.3 * late_share(True))
 
 
 if __name__ == "__main__":
