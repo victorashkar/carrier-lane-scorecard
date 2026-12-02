@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from lanescore.stats import blended_rate, wilson_interval
+from lanescore.stats import blended_rate, fisher_exact, wilson_interval
 
 
 class WilsonTests(unittest.TestCase):
@@ -47,3 +47,33 @@ class BlendTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FisherTests(unittest.TestCase):
+    def test_tea_tasting_by_hand(self):
+        # 3 of 4 against 1 of 4. Of the comb(8, 4) = 70 ways to share 4 events, 16 give
+        # 3:1, 16 give 1:3, 1 gives 4:0 and 1 gives 0:4; 36 ways give 2:2 and are more
+        # likely than what was seen. p = 34 / 70.
+        self.assertAlmostEqual(fisher_exact(3, 4, 1, 4), 34 / 70)
+
+    def test_identical_groups_are_not_a_difference(self):
+        self.assertAlmostEqual(fisher_exact(5, 20, 5, 20), 1.0)
+        self.assertEqual(fisher_exact(0, 10, 0, 7), 1.0)
+        self.assertEqual(fisher_exact(0, 0, 3, 7), 1.0)
+
+    def test_large_clear_difference(self):
+        self.assertLess(fisher_exact(30, 100, 5, 100), 0.0001)
+        self.assertEqual(fisher_exact(1, 9, 8, 9), fisher_exact(8, 9, 1, 9))
+
+    def test_rejects_impossible_counts(self):
+        with self.assertRaises(ValueError):
+            fisher_exact(5, 4, 0, 4)
+
+    def test_rejects_equal_rates_about_5_percent_of_the_time_or_less(self):
+        rng = random.Random(9)
+        trials, rejected = 400, 0
+        for _ in range(trials):
+            a = sum(rng.random() < 0.2 for _ in range(30))
+            b = sum(rng.random() < 0.2 for _ in range(25))
+            rejected += fisher_exact(a, 30, b, 25) < 0.05
+        self.assertLessEqual(rejected / trials, 0.06)
