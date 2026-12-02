@@ -5,6 +5,7 @@ and planted invoice errors. The analysis never reads them; only the benchmark
 does, to measure how close the analysis gets.
 """
 import csv
+import math
 import random
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -38,6 +39,12 @@ CARRIERS = [
 # 1.14, so the network fits but the carriers that win the most lanes do not.
 CAPACITY_SHARE = {"C1": 0.20, "C2": 0.15, "C3": 0.12, "C4": 0.18,
                   "C5": 0.12, "C6": 0.10, "C7": 0.15, "C8": 0.12}
+# Fuel tables: the carrier's fuel % at $3.60 a gallon, moving by the step % for
+# every 5 cents. Diesel prices are drawn with their own random stream, so adding
+# them left every other generated number as it was.
+FUEL_BASE_USD, FUEL_STEP_USD, DIESEL_START = Decimal("3.00"), Decimal("0.05"), 3.60
+FUEL_STEP_PCT = {"C1": "0.25", "C2": "0.20", "C3": "0.30", "C4": "0.25",
+                 "C5": "0.30", "C6": "0.20", "C7": "0.25", "C8": "0.30"}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
@@ -67,6 +74,24 @@ def make_capacity(folder, shipments):
     weekly = shipments / 52
     write_csv(folder / "capacity.csv", ["carrier_id", "shipments_per_week"],
               [(c, round(weekly * share)) for c, share in CAPACITY_SHARE.items()])
+
+
+def make_fuel(seed, folder):
+    """Weekly diesel prices for every Monday that starts a week of the year, and one
+    fuel table per carrier."""
+    rng = random.Random(seed + 1_000_003)
+    monday = YEAR_START - timedelta(days=YEAR_START.weekday())
+    price, weeks = DIESEL_START, []
+    while monday <= YEAR_END:
+        weeks.append((monday.isoformat(), f"{price:.3f}"))
+        price += rng.gauss(0, 0.035) + 0.1 * (DIESEL_START - price)
+        monday += timedelta(days=7)
+    write_csv(folder / "diesel_prices.csv", ["week_start", "usd_per_gallon"], weeks)
+    steps_at_start = (Decimal(str(DIESEL_START)) - FUEL_BASE_USD) / FUEL_STEP_USD
+    write_csv(folder / "fuel_schedules.csv",
+              ["carrier_id", "base_diesel_usd", "base_pct", "step_usd", "step_pct"],
+              [(c[0], FUEL_BASE_USD, Decimal(c[4]) - steps_at_start * Decimal(FUEL_STEP_PCT[c[0]]),
+                FUEL_STEP_USD, FUEL_STEP_PCT[c[0]]) for c in CARRIERS])
 
 
 def make_lanes(rng):
@@ -209,7 +234,11 @@ def make_invoices(rng, folder):
     with (folder / "accessorials.csv").open(newline="", encoding="utf-8") as handle:
         fees = {(r["carrier_id"], r["code"]): Decimal(r["charge_usd"])
                 for r in csv.DictReader(handle)}
-    carriers = {c[0]: (Decimal(c[4]), c[5]) for c in CARRIERS}
+    carriers = {c[0]: c[5] for c in CARRIERS}
+    with (folder / "fuel_schedules.csv").open(newline="", encoding="utf-8") as handle:
+        tables = {r["carrier_id"]: r for r in csv.DictReader(handle)}
+    with (folder / "diesel_prices.csv").open(newline="", encoding="utf-8") as handle:
+        diesel = {r["week_start"]: Decimal(r["usd_per_gallon"]) for r in csv.DictReader(handle)}
     with (folder / "shipments.csv").open(newline="", encoding="utf-8") as handle:
         shipments = [r for r in csv.DictReader(handle) if r["delivered_date"]]
 
@@ -218,7 +247,8 @@ def make_invoices(rng, folder):
         if s["shipment_id"].startswith("BAD") or s["shipment_id"] in seen:
             continue
         seen.add(s["shipment_id"])
-        fuel, density = carriers[s["carrier_id"]]
+        density = carriers[s["carrier_id"]]
+        fuel = _fuel_pct(tables[s["carrier_id"]], diesel, s["ship_date"])
         period = "2025-01-01" if s["ship_date"] < "2025-07-01" else "2025-07-01"
         breaks = rates[s["carrier_id"], s["origin"], s["dest"], period]
         weight = max(int(s["weight_lb"]), int(s["volume_ft3"]) * density)
@@ -260,6 +290,13 @@ def make_stops(rng, folder, count=40):
          rng.randint(100, 3000), rng.randint(10, 30)) for n in range(1, count + 1)])
 
 
+def _fuel_pct(table, diesel, ship_date):
+    shipped = date.fromisoformat(ship_date)
+    price = diesel[(shipped - timedelta(days=shipped.weekday())).isoformat()]
+    steps = math.floor((price - Decimal(table["base_diesel_usd"])) / Decimal(table["step_usd"]))
+    return max(Decimal(0), Decimal(table["base_pct"]) + steps * Decimal(table["step_pct"]))
+
+
 def _round(amount):
     return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -271,6 +308,7 @@ def generate(folder, shipments=12000, seed=7):
     rng = random.Random(seed)
     make_carriers(rng, folder)
     make_capacity(folder, shipments)
+    make_fuel(seed, folder)
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
     make_shipments(rng, lanes, folder, shipments)

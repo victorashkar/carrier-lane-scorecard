@@ -9,8 +9,8 @@ from dataclasses import replace
 from .money import format_usd
 from .rating import NoPrice, quote
 
-FUEL_STEP_BP = 25  # fuel surcharges are published in quarter points
-HIGHEST_FUEL_BP = 6000
+FUEL_STEP_BP = 25  # a wrong fuel rate is tried in quarter points either side of the right one
+FUEL_SEARCH_BP = 1000
 ROUND_AMOUNT_CENTS = 1000
 
 
@@ -41,8 +41,9 @@ def likely_cause(billed_cents, tariff, other_tariffs, weight_lb, volume_ft3, cod
             return f"{code} fee billed but not ordered"
         if difference == -fee and code in codes:
             return f"{code} fee ordered but not billed"
-    for fuel_bp in range(0, HIGHEST_FUEL_BP + 1, FUEL_STEP_BP):
-        if bills(replace(tariff, fuel_bp=fuel_bp)):
+    for offset in range(-FUEL_SEARCH_BP, FUEL_SEARCH_BP + 1, FUEL_STEP_BP):
+        fuel_bp = tariff.fuel_bp + offset
+        if offset and fuel_bp >= 0 and bills(replace(tariff, fuel_bp=fuel_bp)):
             return (f"fuel surcharge billed at {format_usd(fuel_bp)} % instead of "
                     f"{format_usd(tariff.fuel_bp)} %")
     if difference % ROUND_AMOUNT_CENTS == 0:

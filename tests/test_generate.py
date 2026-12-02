@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from lanescore import db
+from lanescore.fuel import read_fuel
 from lanescore.generate import delay_days, generate, true_late_probability
 from lanescore.load import load_file
 
@@ -42,6 +43,18 @@ class GenerateTests(unittest.TestCase):
                 return {(r["carrier_id"], r["origin"], r["dest"]) for r in csv.DictReader(handle)}
 
         self.assertEqual(lanes("truth_late.csv"), lanes("rates.csv"))
+
+    def test_fuel_tables_give_the_fixed_rate_at_the_starting_price(self):
+        folder = self.folder(shipments=10)
+        connection = db.create()
+        self.addCleanup(connection.close)
+        for name in ("carriers.csv", "fuel_schedules.csv", "diesel_prices.csv"):
+            self.assertEqual(load_file(connection, folder / name)[1], [])
+        schedules, prices = read_fuel(connection)
+        fixed = dict(connection.execute("SELECT carrier_id, fuel_bp FROM carriers").fetchall())
+        self.assertEqual({c: t.surcharge_bp(3600) for c, t in schedules.items()}, fixed)
+        self.assertEqual(prices.on("2025-01-01")[0], "2024-12-30")  # the week of 1 January
+        self.assertEqual(prices.on("2025-12-31")[0], "2025-12-29")
 
     def test_true_probability_matches_simulation(self):
         rng = random.Random(1)

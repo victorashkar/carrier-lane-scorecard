@@ -27,6 +27,12 @@ class LikelyCauseTests(unittest.TestCase):
         self.assertEqual(self.cause(21600),
                          "fuel surcharge billed at 20.00 % instead of 18.00 %")
 
+    def test_fuel_rate_off_a_weekly_rate_that_is_not_a_quarter_point(self):
+        # The fuel table gave 15.60 %; billed at 17.60 %: 17.6 % of $180 = $31.68.
+        weekly = replace(TARIFF, fuel_bp=1560, diesel=("2025-03-03", 3600))
+        self.assertEqual(likely_cause(18000 + 3168, weekly, [], 600, 10, ()),
+                         "fuel surcharge billed at 17.60 % instead of 15.60 %")
+
     def test_fees(self):
         self.assertEqual(self.cause(21240 + 7512), "LIFTGATE fee billed but not ordered")
         self.assertEqual(self.cause(21240, codes=["LIFTGATE"]),
