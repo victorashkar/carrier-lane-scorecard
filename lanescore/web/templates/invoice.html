@@ -13,6 +13,18 @@
     {% if finding.cause %}Likely cause: {{ finding.cause }}.{% endif %}</p>
   {% else %}<p>No finding: the bill agrees with the tariff within the standard tolerance.</p>{% endif %}
 </section>
+{% if lines %}
+<section>
+  <h2>The bill's lines against the tariff, USD</h2>
+  <table>
+    <thead><tr><th>Charge</th><th class="num">Billed</th><th class="num">Tariff</th><th class="num">Difference</th></tr></thead>
+    <tbody>{% for charge, billed, due, difference in lines %}
+      <tr{% if difference %} class="flag"{% endif %}><td>{{ charge }}</td><td class="num">{% if billed is none %}not billed{% else %}{{ billed|usd }}{% endif %}</td>
+        <td class="num">{% if due is none %}not owed{% else %}{{ due|usd }}{% endif %}</td><td class="num">{{ difference|usd }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 <section>
   <h2>What the tariff says</h2>
   {% if problem %}<p>{{ problem }}</p>{% else %}

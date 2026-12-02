@@ -37,6 +37,16 @@ class AuditPageTests(WebCase):
         self.assertIn(finding["expected_usd"], detail)
         self.assertIn("Likely cause: " + finding["likely_cause"], detail)
 
+    def test_invoice_lines_show_where_a_bill_is_wrong(self):
+        planted = csv.DictReader(io.StringIO(
+            (self.workspace.folder / "truth_invoices.csv").read_text()))
+        invoice_id = next(r["invoice_id"] for r in planted if r["error"] == "FUEL")
+        detail = self.page("/audit/" + invoice_id)
+        self.assertIn("lines against the tariff", detail)
+        self.assertIn('<tr class="flag"><td>FUEL</td>', detail)
+        self.assertNotIn('<tr class="flag"><td>LINEHAUL</td>', detail)
+        self.assertIn("Likely cause: FUEL", detail)
+
     def test_wrong_input(self):
         self.assertIn("Tolerance", self.page("/audit/", status=400, tolerance="-5"))
         self.assertIn("Finding", self.page("/audit/", status=400, kind="ODD"))

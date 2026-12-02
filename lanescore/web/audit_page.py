@@ -3,9 +3,10 @@ from flask import Blueprint, render_template, request
 
 from ..audit import audit_invoices, claims_by_carrier, summarise
 from ..explain import usd
+from ..invoice_lines import expected_lines, line_differences
 from ..money import format_usd
 from ..quote_steps import quote_steps
-from ..rating import NoPrice, service_codes
+from ..rating import NoPrice, quote, service_codes
 from ..tariffs import TariffBook
 from .charts import stacked_bars
 from .export import csv_download
@@ -73,20 +74,36 @@ def invoice(invoice_id):
             raise InputError(f"there is no invoice {invoice_id}")
         book = TariffBook(connection)
         finding = {f.invoice_id: f for f in audit_invoices(connection, book)}.get(invoice_id)
-        steps, problem = _correct_price(row, book)
+        billed_lines = dict(connection.execute(
+            "SELECT charge, amount_cents FROM invoice_lines WHERE invoice_id = ?",
+            (invoice_id,)).fetchall())
+        steps, due_lines, problem = _correct_price(row, book)
     return render_template("invoice.html", row=row, finding=finding, meaning=MEANING,
-                           steps=steps, problem=problem)
+                           steps=steps, problem=problem,
+                           lines=_line_table(billed_lines, due_lines))
 
 
 def _correct_price(row, book):
-    """(steps, None), or (None, why there is no price)."""
+    """(steps, {charge: cents due}, None), or (None, None, why there is no price)."""
     if row["carrier_id"] is None:
-        return None, f"Shipment {row['billed_for']} is not in the data."
+        return None, None, f"Shipment {row['billed_for']} is not in the data."
     tariff = book.find(row["origin"], row["dest"], row["ship_date"]).get(row["carrier_id"])
     if tariff is None:
-        return None, "The carrier has no tariff on this lane and date."
+        return None, None, "The carrier has no tariff on this lane and date."
+    codes = service_codes(row["accessorials"])
     try:
-        return quote_steps(tariff, row["weight_lb"], row["volume_ft3"],
-                           service_codes(row["accessorials"])), None
+        price = quote(tariff, row["weight_lb"], row["volume_ft3"], codes)
     except NoPrice as reason:
-        return None, f"{reason}."
+        return None, None, f"{reason}."
+    return (quote_steps(tariff, row["weight_lb"], row["volume_ft3"], codes),
+            expected_lines(price, {code: tariff.accessorials[code] for code in codes}), None)
+
+
+def _line_table(billed, due):
+    """[(charge, billed, due, difference)] with every line, the wrong ones marked by a
+    difference; empty when the bill lists no lines or there is nothing to compare."""
+    if not billed or due is None:
+        return []
+    wrong = {d.charge: d.difference_cents for d in line_differences(billed, due)}
+    charges = list(due) + sorted(set(billed) - set(due))
+    return [(c, billed.get(c), due.get(c), wrong.get(c, 0)) for c in charges]

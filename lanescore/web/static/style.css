@@ -22,3 +22,4 @@ th { font-weight: 600; color: var(--soft); }
 .scroll { max-height: 420px; overflow: auto; }
 .error { padding: 8px 12px; border-left: 4px solid var(--bad); background: #fdecea; }
 .soft { color: var(--soft); }
+tr.flag td { color: var(--bad); font-weight: 600; }
