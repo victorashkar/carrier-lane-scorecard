@@ -12,6 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from lanescore import db
+from lanescore.acceptance import AcceptanceRates
 from lanescore.audit import audit_invoices
 from lanescore.award import (by_regret, cheapest, demands_from, lane_by_lane, limits_for,
                              weekly_capacity, weeks_of_history)
@@ -20,12 +21,14 @@ from lanescore.compare import Settings, compare_all
 from lanescore.control_chart import judge_months
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
+from lanescore.lane_guides import spot_cost
 from lanescore.freight_class import density
 from lanescore.load import load_directory
 from lanescore.offer_compare import break_even_discount, compare_offer
 from lanescore.reliability import CautiousLateRates, LateRates, RecentLateRates
 from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
 from lanescore.tariffs import TariffBook
+from lanescore.tender import Candidate, Guide, by_cost, by_effective_cost
 from lanescore.workdays import calendar_from
 
 AS_OF = "2025-12-31"
@@ -297,6 +300,52 @@ def discount_offers():
               f"{cheaper:>6} of {trials}")
 
 
+def tender_guides(refusal_cents=4000, premium_bp=3000):
+    """Expected cost per load of three routing guides, judged with the true acceptance."""
+    print(f"\nRouting guides when carriers refuse tenders, mean of {len(SEEDS)} seeds; a refusal")
+    print(f"costs ${refusal_cents / 100:.0f}, spot is {premium_bp / 100:.0f} % above the lowest "
+          "risk cost; USD a load")
+    print("                 by risk cost   refusals counted   with true acceptance   "
+          "first choice changed")
+    for size in SIZES:
+        results = []
+        for seed in SEEDS:
+            with tempfile.TemporaryDirectory() as folder:
+                connection, _ = open_data(folder, size, seed)
+                with (Path(folder) / "truth_acceptance.csv").open(newline="") as handle:
+                    truth = {(r["carrier_id"], r["origin"], r["dest"]): float(r["acceptance"])
+                             for r in csv.DictReader(handle)}
+            lanes = compare_all(connection, TariffBook(connection),
+                                LateRates(connection, AS_OF), calendar_from(connection))
+            estimated = AcceptanceRates(connection, AS_OF)
+            connection.close()
+            for lane in (lane for lane in lanes if lane.options):
+                spot = spot_cost(lane.options, premium_bp)
+
+                def candidates(share):
+                    return [Candidate(o.carrier_id, o.risk_cost_cents,
+                                      share(o.carrier_id, lane.origin, lane.dest))
+                            for o in lane.options]
+
+                true = candidates(lambda *key: truth[key])
+
+                def judged(guide):
+                    """The guide's order, costed with the true acceptance."""
+                    by_name = {c.carrier_id: c for c in true}
+                    return Guide(tuple(by_name[c.carrier_id] for c in guide.order),
+                                 refusal_cents, spot).expected_cost_cents()
+
+                usual = by_cost(true, refusal_cents, spot)
+                guided = by_effective_cost(candidates(estimated.rate), refusal_cents, spot)
+                results.append((judged(usual), judged(guided),
+                                by_effective_cost(true, refusal_cents, spot).expected_cost_cents(),
+                                [c.carrier_id for c in usual.order[:1]]
+                                != [c.carrier_id for c in guided.order[:1]]))
+        usual, guided, oracle, changed = (mean(column) for column in zip(*results))
+        print(f"  {size:>6} ships  {usual / 100:>12.2f}   {guided / 100:>16.2f}   "
+              f"{oracle / 100:>20.2f}   {changed:>18.0%} of lanes")
+
+
 def control_chart():
     """How often a carrier that never changes is flagged, and how soon a change is seen."""
     rng = random.Random(101)
@@ -366,5 +415,6 @@ if __name__ == "__main__":
     billing_causes()
     awards()
     discount_offers()
+    tender_guides()
     control_chart()
     routes()
