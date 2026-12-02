@@ -13,6 +13,8 @@ from pathlib import Path
 
 from lanescore import db
 from lanescore.audit import audit_invoices
+from lanescore.award import (by_regret, cheapest, demands_from, lane_by_lane, limits_for,
+                             weekly_capacity, weeks_of_history)
 from lanescore.compare import Settings, compare_all
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
@@ -183,6 +185,43 @@ def billing_causes():
               f"{right[error]} of them the planted one")
 
 
+def awards():
+    """Price of the capacity limits, and how far the regret rule is from the cheapest award."""
+    print(f"\nAwarding all lanes within capacity, 12,000 shipments, mean of {len(SEEDS)} seeds")
+    print("  capacity  kept for   lane by lane    limits   regret above   unassigned   cheapest")
+    print("            2nd        over limits     cost     cheapest       regret/cheapest  takes")
+    cases = [(scale, share) for scale in (1.0, 0.9) for share in (0.0, 0.1)]
+    results = {case: [] for case in cases}
+    for seed in SEEDS:
+        with tempfile.TemporaryDirectory() as folder:
+            connection, _ = open_data(folder, 12000, seed)
+        lanes = compare_all(connection, TariffBook(connection), LateRates(connection, AS_OF),
+                            calendar_from(connection))
+        demands = demands_from(lanes)
+        weekly, weeks = weekly_capacity(connection), weeks_of_history(connection, AS_OF)
+        connection.close()
+        shipments = sum(d.shipments for d in demands)
+        for scale, share in cases:
+            limits = limits_for({c: n * scale for c, n in weekly.items()}, weeks)
+            free = lane_by_lane(demands, share)
+            over = sum(max(0, n - limits[c]) for c, n in free.load().items())
+            best, seconds = timed(cheapest, demands, limits, share)
+            regret = by_regret(demands, limits, share)
+            served = shipments - sum(regret.unassigned.values())
+            # Regret is compared per shipment it served, as it may serve fewer.
+            regret_gap = (regret.cost_cents(demands) / served
+                          - best.cost_cents(demands) / shipments)
+            results[scale, share].append((
+                over / shipments, (best.cost_cents(demands) - free.cost_cents(demands))
+                / shipments, regret_gap, shipments - served, sum(best.unassigned.values()),
+                seconds))
+    for (scale, share), rows in results.items():
+        over, price, gap, short, best_short, seconds = (mean(column) for column in zip(*rows))
+        print(f"  {scale:>8.0%}  {share:>7.0%}  {over:>15.1%}  ${price / 100:>7.2f}  "
+              f"${gap / 100:>11.2f}  {short:>10.1f} /{best_short:>5.1f}  {1000 * seconds:>5.0f} ms")
+    print("  Costs are USD per shipment. Unassigned shipments found no carrier with room.")
+
+
 def random_stops(rng, count):
     return [Stop(f"T{n}", rng.uniform(-40, 40), rng.uniform(-40, 40),
                  rng.randint(100, 3000), rng.randint(10, 30)) for n in range(count)]
@@ -218,4 +257,5 @@ if __name__ == "__main__":
     late_rates()
     audit()
     billing_causes()
+    awards()
     routes()
