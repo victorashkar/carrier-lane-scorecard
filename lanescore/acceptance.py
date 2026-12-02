@@ -3,7 +3,7 @@
 Like late rates, a lane with a handful of tenders says little, so the lane's share is
 blended with the carrier's share on all lanes, as if 10 more tenders had been seen.
 """
-from .stats import blended_rate, wilson_interval
+from .stats import blended_rate
 
 
 class AcceptanceRates:
@@ -37,8 +37,3 @@ class AcceptanceRates:
         """Estimated share of tenders the carrier accepts on the lane; 1 with no tenders."""
         taken, offered = self.record(carrier_id, origin, dest)
         return blended_rate(taken, offered, self.carrier_rate(carrier_id), self.prior_weight)
-
-    def lane_range(self, carrier_id, origin, dest):
-        """95 % range of the lane's own share, or None without tenders on it."""
-        taken, offered = self.record(carrier_id, origin, dest)
-        return wilson_interval(taken, offered) if offered else None

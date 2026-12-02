@@ -29,7 +29,6 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(rates.record("C1", "CHI", "DAL"), (3, 4))
         # A lane without tenders gets the carrier's share.
         self.assertAlmostEqual(rates.rate("C1", "ATL", "BOS"), 0.675)
-        self.assertIsNone(rates.lane_range("C1", "ATL", "BOS"))
 
     def test_without_tenders_every_load_is_taken(self):
         rates = AcceptanceRates(self.db, "2025-12-31")
