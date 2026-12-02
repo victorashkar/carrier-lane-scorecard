@@ -72,6 +72,15 @@ CREATE TABLE discount_offers (
     CHECK ((fak_class IS NULL) = (fak_up_to IS NULL))
 );
 
+-- Every load offered to a carrier and whether it took it. Optional.
+CREATE TABLE tenders (
+    carrier_id  TEXT NOT NULL REFERENCES carriers,
+    origin      TEXT NOT NULL,
+    dest        TEXT NOT NULL,
+    tender_date TEXT NOT NULL,
+    accepted    INTEGER NOT NULL CHECK (accepted IN (0, 1))
+);
+
 CREATE TABLE holidays (day TEXT PRIMARY KEY);
 
 CREATE TABLE shipments (

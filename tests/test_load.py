@@ -114,6 +114,13 @@ class LoadTests(unittest.TestCase):
         self.assertEqual(loaded, 2)
         self.assertEqual([r.reason for r in rejects], ["unknown invoice I2"])
 
+    def test_tender_answers_are_yes_or_no(self):
+        loaded, rejects = self.load("tenders.csv", (
+            "carrier_id,origin,dest,tender_date,accepted\n"
+            "C1,CHI,DAL,2025-03-03,Yes\nC1,CHI,DAL,2025-03-03,no\nC1,CHI,DAL,2025-03-03,1\n"))
+        self.assertEqual(loaded, 2)
+        self.assertEqual([r.reason for r in rejects], ["accepted: '1' is not yes or no"])
+
     def test_missing_and_unreadable_files_are_named(self):
         with self.assertRaisesRegex(ValueError, "rates.csv is missing"):
             load_file(self.db, self.folder / "rates.csv")

@@ -61,6 +61,10 @@ OFFERS = {"C1": ("71.5", "95.00"), "C2": ("70.0", "105.00"), "C3": ("69.0", "110
           "C4": ("68.0", "115.00"), "C5": ("72.0", "90.00"), "C6": ("66.0", "125.00"),
           "C7": ("70.5", "100.00"), "C8": ("69.5", "110.00")}
 FAK = {"C4": ("70", "100")}
+# Share of tenders each carrier accepts; the cheap ones refuse more. Each lane varies
+# around it. Tender refusals are drawn with their own random stream.
+ACCEPTANCE = {"C1": 0.62, "C2": 0.80, "C3": 0.88, "C4": 0.93, "C5": 0.70, "C6": 0.97,
+              "C7": 0.85, "C8": 0.90}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
@@ -239,6 +243,28 @@ def make_shipments(rng, lanes, folder, count):
     return rows
 
 
+def make_tenders(seed, lanes, shipments, folder):
+    """Every shipment was accepted by its carrier after a number of refusals by the same
+    carrier of other loads on the lane: as many as a carrier with that acceptance rate
+    refuses on average before it accepts one. Refusals carry the shipment's date."""
+    rng = random.Random(seed + 3_000_003)
+    accepts = {}
+    for lane in lanes:
+        for offer in lane["offers"]:
+            share = min(0.99, ACCEPTANCE[offer["carrier_id"]] * rng.uniform(0.85, 1.05))
+            accepts[offer["carrier_id"], lane["origin"], lane["dest"]] = share
+    rows = []
+    for row in shipments:
+        key, shipped = (row[1], row[2], row[3]), row[4]
+        while rng.random() >= accepts[key]:
+            rows.append((*key, shipped, "no"))
+        rows.append((*key, shipped, "yes"))
+    write_csv(folder / "tenders.csv", ["carrier_id", "origin", "dest", "tender_date",
+                                       "accepted"], rows)
+    write_csv(folder / "truth_acceptance.csv", ["carrier_id", "origin", "dest", "acceptance"],
+              [(*key, round(share, 6)) for key, share in sorted(accepts.items())])
+
+
 def dirty_rows(rng, rows):
     """Broken copies of some rows, so the loader has something to reject."""
     broken = []
@@ -357,6 +383,7 @@ def generate(folder, shipments=12000, seed=7):
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
     make_base_tariff(seed, lanes, folder)
-    make_shipments(rng, lanes, folder, shipments)
+    rows = make_shipments(rng, lanes, folder, shipments)
+    make_tenders(seed, lanes, rows, folder)
     make_invoices(rng, folder)
     make_stops(rng, folder)

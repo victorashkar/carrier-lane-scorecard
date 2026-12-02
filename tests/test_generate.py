@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from lanescore import db
+from lanescore.acceptance import AcceptanceRates
 from lanescore.class_tariff import read_offers
 from lanescore.fuel import read_fuel
 from lanescore.generate import delay_days, generate, true_late_probability
@@ -91,6 +92,25 @@ class GenerateTests(unittest.TestCase):
         for invoice in invoices:
             gap = listed[invoice["invoice_id"]] - to_cents(invoice["billed_usd"])
             self.assertEqual(gap, 1000 if invoice["invoice_id"] in typos else 0)
+
+    def test_tender_history_estimates_the_true_acceptance(self):
+        folder = self.folder(shipments=6000)
+        connection = db.create()
+        self.addCleanup(connection.close)
+        for name in ("carriers.csv", "tenders.csv"):
+            self.assertEqual(load_file(connection, folder / name)[1], [])
+        rates = AcceptanceRates(connection, "2025-12-31", prior_weight=0)
+        with (folder / "truth_acceptance.csv").open(newline="") as handle:
+            truth = list(csv.DictReader(handle))
+        accepted = sum(rates.record(r["carrier_id"], r["origin"], r["dest"])[0] for r in truth)
+        self.assertEqual(accepted, 6000)  # one acceptance per shipment
+        for carrier_id in ("C1", "C6"):
+            rows = [r for r in truth if r["carrier_id"] == carrier_id]
+            offered = sum(rates.record(carrier_id, r["origin"], r["dest"])[1] for r in rows)
+            # Accepted / offered estimates the acceptance rate averaged over the loads.
+            expected = sum(rates.record(carrier_id, r["origin"], r["dest"])[0]
+                           / float(r["acceptance"]) for r in rows)
+            self.assertAlmostEqual(offered / expected, 1, delta=0.05)
 
     def test_true_probability_matches_simulation(self):
         rng = random.Random(1)

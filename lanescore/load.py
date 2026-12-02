@@ -31,6 +31,13 @@ def _date(value):
     return parse_date(value.strip()).isoformat()
 
 
+def _yes_no(value):
+    answer = value.strip().lower()
+    if answer not in ("yes", "no"):
+        raise ValueError(f"{value!r} is not yes or no")
+    return int(answer == "yes")
+
+
 def _optional(parser):
     return lambda value: parser(value) if value.strip() else None
 
@@ -90,6 +97,13 @@ FILES = {
         "fak_class": ("fak_class", _optional(check_class)),
         "fak_up_to_class": ("fak_up_to", _optional(check_class)),
     }),
+    "tenders.csv": ("tenders", {
+        "carrier_id": ("carrier_id", _text),
+        "origin": ("origin", _text),
+        "dest": ("dest", _text),
+        "tender_date": ("tender_date", _date),
+        "accepted": ("accepted", _yes_no),
+    }),
     "holidays.csv": ("holidays", {"day": ("day", _date)}),
     "shipments.csv": ("shipments", {
         "shipment_id": ("shipment_id", _text),
@@ -122,10 +136,11 @@ FILES = {
 
 # Without these files the rest still works: no capacity file means no limits,
 # without a fuel table or diesel prices the carrier's fixed fuel percentage applies,
-# without a base tariff and discounts there are no offers to compare, and bills
-# without lines are checked by their total only.
+# without a base tariff and discounts there are no offers to compare, without
+# tenders every carrier is taken to accept every load, and bills without lines are
+# checked by their total only.
 OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv", "base_rates.csv",
-            "discounts.csv", "invoice_lines.csv"}
+            "discounts.csv", "tenders.csv", "invoice_lines.csv"}
 # The column a file's foreign key is on, when it is not carrier_id.
 REFERENCE = {"invoice_lines.csv": "invoice_id"}
 
