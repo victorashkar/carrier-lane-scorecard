@@ -5,6 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from . import db
+from .acceptance import AcceptanceRates
 from .award import demands_from, every_method, limits_for, weekly_capacity, weeks_of_history
 from .award_explain import capacity_value, lane_rows
 from .audit import audit_invoices, summarise
@@ -14,6 +15,7 @@ from .compare import Settings, compare_all
 from .explain import explain_lane
 from .generate import generate
 from .kpi import GROUPS, latest_date, on_time
+from .lane_guides import lane_guides
 from .money import format_usd, readable_usd, to_cents
 from .offer_compare import break_even_discount, compare_offer
 from .offer_explain import reasons
@@ -25,7 +27,7 @@ from .transit import transit_records
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
 
-READS_DATABASE = {"kpi", "transit", "compare", "award", "offers", "audit", "report"}
+READS_DATABASE = {"kpi", "transit", "compare", "award", "tenders", "offers", "audit", "report"}
 
 
 def table(header, rows):
@@ -128,6 +130,21 @@ def share(text):
     if not 0 <= value <= 50:
         raise argparse.ArgumentTypeError("must be from 0 to 50")
     return value / 100
+
+
+def cmd_tenders(args, connection):
+    acceptance = AcceptanceRates(connection, args.as_of)
+    if not acceptance.known:
+        print("no tenders.csv loaded: every carrier is taken to accept every load\n")
+    print(table(["carrier", "accepted", "offered", "share"], [
+        [c, taken, offered, percent(taken / offered)]
+        for c, (taken, offered) in acceptance.carriers().items()]))
+    guides = lane_guides(run_comparison(args, connection), acceptance, args.refusal_cost,
+                         args.spot_premium * 100)
+    print("\n" + table(["lane", "by risk cost", "refusals counted", "saves a load", "reason"], [
+        [f"{g.origin}-{g.dest}", " ".join(c.carrier_id for c in g.usual.order),
+         " ".join(c.carrier_id for c in g.best.order), format_usd(round(g.saving_cents)),
+         g.reason] for g in guides if g.saving_cents >= 1 or args.all]))
 
 
 def cmd_offers(args, connection):
@@ -253,6 +270,16 @@ def build_parser():
                      default="cheapest", help="which award to list by carrier and lane")
     sub.add_argument("--backup-share", type=share, default=0.0,
                      help="percent of each lane kept for a second carrier")
+    add_late_costs(sub)
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("tenders", cmd_tenders, "routing guides that count refused tenders")
+    sub.add_argument("--refusal-cost", type=to_cents, default="40",
+                     help="USD each time a carrier refuses a load")
+    sub.add_argument("--spot-premium", type=int, default=30,
+                     help="percent the spot market costs above the lowest risk cost")
+    sub.add_argument("--all", action="store_true", help="list lanes where nothing changes too")
     add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--db", default="data/freight.db")

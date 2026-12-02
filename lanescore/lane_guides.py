@@ -31,7 +31,9 @@ def _reason(usual, best, refusal_cents):
     first = best.order[0]
     taken = f"accepts {first.acceptance:.0%} of tenders"
     if not usual.order or usual.order[0] == first:
-        return f"{first.carrier_id} first either way: lowest risk cost, {taken}"
+        same = [c.carrier_id for c in usual.order] == [c.carrier_id for c in best.order]
+        return (f"{first.carrier_id} first either way: lowest risk cost, {taken}"
+                + ("" if same else "; the backups are asked in another order"))
     cheap = usual.order[0]
     return (f"{cheap.carrier_id} has the lowest risk cost, {usd(cheap.cost_cents)}, but "
             f"accepts only {cheap.acceptance:.0%}; with {usd(refusal_cents)} per refusal "

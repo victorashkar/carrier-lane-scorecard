@@ -42,6 +42,16 @@ class LaneGuideTests(unittest.TestCase):
                                        "accepts 90% of tenders")
         self.assertAlmostEqual(guide.saving_cents, 0)
 
+    def test_backups_in_another_order(self):
+        lane = LaneComparison("CHI", "DAL", 40, 40, LANE.options + (
+            Option("C", 28000, 0.2, 30500),), {})
+        guide, = lane_guides([lane], FixedAcceptance({"A": 0.99, "B": 0.95, "C": 0.3}),
+                             4000, 3000)
+        # C: 305 + 40 / 0.3 = 438.33, more than spot 390 + 40, so it is dropped.
+        self.assertEqual([c.carrier_id for c in guide.usual.order], ["A", "C", "B"])
+        self.assertEqual([c.carrier_id for c in guide.best.order], ["A", "B"])
+        self.assertTrue(guide.reason.endswith("; the backups are asked in another order"))
+
     def test_lane_without_options_is_skipped(self):
         empty = LaneComparison("CHI", "SEA", 3, 0, (), {"C1": "prices only 0 of 3 shipments"})
         self.assertEqual(lane_guides([empty], FixedAcceptance({}), 4000, 3000), [])

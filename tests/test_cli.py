@@ -47,6 +47,17 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("made by an older version; run 'load' again", err)
 
+    def test_tenders_list_acceptance_and_changed_lanes(self):
+        code, out, _ = self.run_cli("tenders", "--db", self.db)
+        self.assertEqual(code, 0)
+        self.assertIn("refusals counted", out)
+        changed = out.split("reason")[1].strip().splitlines()
+        everything = self.run_cli("tenders", "--all", "--db", self.db)[1]
+        self.assertGreater(len(everything.split("reason")[1].strip().splitlines()),
+                           len(changed))
+        free = self.run_cli("tenders", "--refusal-cost", "0", "--db", self.db)[1]
+        self.assertEqual(free.split("reason")[1].strip(), "")
+
     def test_offers_for_every_carrier_and_one(self):
         code, out, _ = self.run_cli("offers", "--db", self.db)
         self.assertEqual(code, 0)

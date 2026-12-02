@@ -26,6 +26,7 @@ jobs:
           python -m lanescore kpi --by carrier
           python -m lanescore compare --lane CHI-DAL
           python -m lanescore award --backup-share 10
+          python -m lanescore tenders
           python -m lanescore offers --carrier C4
           python -m lanescore audit
           python -m lanescore routes
