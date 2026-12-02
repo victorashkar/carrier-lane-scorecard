@@ -12,7 +12,7 @@ from .compare import Settings, compare_all
 from .explain import explain_lane
 from .generate import generate
 from .kpi import GROUPS, latest_date, on_time
-from .money import format_usd, to_cents
+from .money import format_usd, readable_usd, to_cents
 from .reliability import METHODS
 from .report import percent, write_report
 from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
@@ -105,13 +105,13 @@ def cmd_award(args, connection):
     print(f"{sum(d.shipments for d in demands)} shipments over {weeks:.1f} weeks, "
           f"awarded again with the limits in capacity.csv\n")
     print(table(["method", "risk cost", "unassigned"], [
-        [name, format_usd(award.cost_cents(demands)), sum(award.unassigned.values())]
+        [name, readable_usd(award.cost_cents(demands)), sum(award.unassigned.values())]
         for name, award in awards.items()]))
     load = chosen.load()
     values = capacity_value(demands, limits, args.backup_share, weeks)
     print("\n" + table(["carrier", "per week", "limit", args.award, "one more a week saves"], [
         [c, weekly.get(c, "-"), limits.get(c, "none"), load.get(c, 0),
-         format_usd(values[c]) if c in values else "-"]
+         readable_usd(values[c]) if c in values else "-"]
         for c in sorted(set(load) | set(limits))]))
     print("\n" + table(["lane", "carriers", "reason"], [
         [f"{r.origin}-{r.dest}", " ".join(f"{c}:{n}" for c, n in r.split.items()), r.reason]

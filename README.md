@@ -27,6 +27,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 Press "Load sample" on the Data page to start. The server listens on this computer only
 and has no accounts; it is a single-user tool. Files are kept in the folder `data/`.
+Three files are optional: `capacity.csv` (shipments a week per carrier, for the Award
+page), and `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the week's
+diesel price instead of a fixed percentage). An upload can replace a file or add its
+rows below the loaded ones.
 
 The same calculations on the command line, without Flask:
 
@@ -49,7 +53,8 @@ The tests need Flask for the web pages; run them with `.venv/bin/python -m unitt
 
 `compare` and `report` take `--late-cost` (USD per late delivery, default 150),
 `--cost-per-day` (added for each day late, default 0) and `--method` (how late rates are
-estimated). `kpi` takes `--early-days` for receivers that refuse early freight. `--as-of`
+estimated: blended, recent or cautious). `award` takes `--backup-share`, the percent of
+each lane kept for a second carrier. `kpi` takes `--early-days` for receivers that refuse early freight. `--as-of`
 sets the report date; the default is the last day in the data.
 
 Example, from the default data set:
@@ -57,16 +62,17 @@ Example, from the default data set:
 ```
 $ python3 -m lanescore compare --lane ATL-CLT
 lane     rank  carrier  avg freight  late   risk cost
-ATL-CLT  1     C1       335.48       32.8%  384.72
-ATL-CLT  2     C7       380.54       7.1%   391.24
-ATL-CLT  3     C5       356.23       24.5%  393.03
-ATL-CLT  4     C2       400.56       10.3%  416.03
+ATL-CLT  1     C1       348.26       30.7%  394.27
+ATL-CLT  2     C5       369.53       25.4%  407.70
+ATL-CLT  3     C7       395.35       10.4%  411.02
+ATL-CLT  4     C2       416.23       22.1%  449.38
 excluded C6: quoted transit meets only 0% of promised dates
 
-C1 has the lowest risk cost: $335.48 average freight plus $49.25 for an estimated 32.8% of deliveries being late.
-The second choice, C7, costs $6.51 more per shipment.
-It stays the first choice while a late delivery costs less than $175.33; the cost used here is $150.00.
-17 of 297 shipments are left out of the comparison, because not every ranked carrier can price them.
+C1 has the lowest risk cost: $348.26 average freight plus $46.01 for an estimated 30.7% of deliveries being late.
+The second choice, C5, costs $13.43 more per shipment.
+It stays the first choice while a late delivery costs less than $232.77; the cost used here is $150.00.
+On this lane C1 was late 15 of 52 times and C5 15 of 58. If both were equally punctual, a gap at least this large would come up by chance 83.1% of the time, so this lane's own record cannot tell them apart and the estimates lean on each carrier's record on all lanes.
+14 of 283 shipments are left out of the comparison, because not every ranked carrier can price them.
 ```
 
 ## Pages
@@ -127,65 +133,92 @@ cost among the carriers that were not excluded.
 Python 3.9.6, Darwin arm64
 
 Speed (12,000 shipments, seed 101)
-  load CSV to SQLite       26083 rows in 0.12 s
-  compare carriers         40 lanes, 202 carrier-lane pairs in 0.50 s
-  audit invoices           11906 invoices in 0.36 s
+  load CSV to SQLite       26160 rows in 0.13 s
+  compare carriers         40 lanes, 202 carrier-lane pairs in 0.72 s
+  audit invoices           11914 invoices in 0.40 s
 
 Late-rate error in percentage points, mean of 5 seeds
   prior weight        0       2       5      10      20
-    1500 ships    10.43    7.89    7.99    9.10   10.47
-    4000 ships     5.76    5.20    5.09    5.82    7.39
-   12000 ships     3.35    3.24    3.22    3.47    4.34
+    1500 ships    11.03    8.47    8.53    9.69   11.20
+    4000 ships     6.62    6.08    6.01    6.71    8.25
+   12000 ships     4.36    4.27    4.25    4.43    5.15
+
+The same error for the other ways (weight 10), on all lanes and on the lanes
+of C2, the carrier that is late 2.5 times as often from July
+                    recent    cautious  blended C2   recent C2 cautious C2
+    1500 ships        12.46       35.67       12.96       14.49       26.32
+    4000 ships         9.47       19.87       11.52       11.56       13.87
+   12000 ships         5.82        9.95       10.24        8.17        7.21
 
 USD per shipment above the truly best pick, for the same prior weights
-    1500 ships     6.17    4.30    3.07    2.66    2.54
-    4000 ships     2.49    2.32    2.06    1.99    1.90
-   12000 ships     0.65    0.75    0.68    0.75    0.69
+    1500 ships     6.47    4.29    3.73    3.72    3.58
+    4000 ships     2.80    2.56    2.12    1.88    2.28
+   12000 ships     0.74    0.81    0.90    0.98    0.97
 
 Carrier picks against the truth, mean of 5 seeds (late delivery costs $150)
-    1500 ships  cheapest freight  best pick on  70.5% of lanes, $3.90 above best per shipment
-    1500 ships  lowest late rate  best pick on  16.0% of lanes, $33.02 above best per shipment
-    1500 ships  risk cost         best pick on  72.0% of lanes, $2.66 above best per shipment
-    1500 ships  cautious          best pick on  59.5% of lanes, $5.99 above best per shipment
-    4000 ships  cheapest freight  best pick on  72.0% of lanes, $3.53 above best per shipment
-    4000 ships  lowest late rate  best pick on  21.5% of lanes, $29.41 above best per shipment
-    4000 ships  risk cost         best pick on  78.0% of lanes, $1.99 above best per shipment
-    4000 ships  cautious          best pick on  69.0% of lanes, $3.77 above best per shipment
-   12000 ships  cheapest freight  best pick on  72.0% of lanes, $3.79 above best per shipment
-   12000 ships  lowest late rate  best pick on  24.5% of lanes, $28.07 above best per shipment
-   12000 ships  risk cost         best pick on  86.0% of lanes, $0.75 above best per shipment
-   12000 ships  cautious          best pick on  82.5% of lanes, $1.22 above best per shipment
+    1500 ships  cheapest freight  best pick on  64.0% of lanes, $8.12 above best per shipment
+    1500 ships  lowest late rate  best pick on  20.0% of lanes, $31.21 above best per shipment
+    1500 ships  risk cost         best pick on  72.5% of lanes, $3.72 above best per shipment
+    1500 ships  cautious          best pick on  65.0% of lanes, $6.91 above best per shipment
+    1500 ships  recent            best pick on  72.0% of lanes, $4.20 above best per shipment
+    4000 ships  cheapest freight  best pick on  63.0% of lanes, $8.09 above best per shipment
+    4000 ships  lowest late rate  best pick on  19.5% of lanes, $28.67 above best per shipment
+    4000 ships  risk cost         best pick on  80.0% of lanes, $1.88 above best per shipment
+    4000 ships  cautious          best pick on  71.0% of lanes, $3.44 above best per shipment
+    4000 ships  recent            best pick on  80.5% of lanes, $1.97 above best per shipment
+   12000 ships  cheapest freight  best pick on  64.0% of lanes, $7.97 above best per shipment
+   12000 ships  lowest late rate  best pick on  26.0% of lanes, $25.40 above best per shipment
+   12000 ships  risk cost         best pick on  82.5% of lanes, $0.98 above best per shipment
+   12000 ships  cautious          best pick on  82.0% of lanes, $1.19 above best per shipment
+   12000 ships  recent            best pick on  84.5% of lanes, $0.80 above best per shipment
 
 Invoice audit at $1.00 tolerance, total of 5 seeds x 4,000 shipments
-  950 planted errors, 949 flagged, 949 of them planted
-  precision 100.0%, recall 99.9%
+  fuel by fuel table: 955 planted errors, 955 flagged, 955 of them planted; precision 100.0%, recall 100.0%
+  fuel by fixed rate: 955 planted errors, 6327 flagged, 954 of them planted; precision 15.1%, recall 99.9%
 
 Likely cause of wrong invoices, same data
-  FUEL         211 flagged, 211 given a cause, 211 of them the planted one
-  FIRST_BREAK  134 flagged, 134 given a cause, 134 of them the planted one
-  EXTRA_FEE    209 flagged, 209 given a cause, 209 of them the planted one
-  TYPO         203 flagged, 203 given a cause, 196 of them the planted one
+  FUEL         210 flagged, 210 given a cause, 210 of them the planted one
+  FIRST_BREAK  138 flagged, 138 given a cause, 138 of them the planted one
+  EXTRA_FEE    215 flagged, 215 given a cause, 215 of them the planted one
+  TYPO         205 flagged, 205 given a cause, 199 of them the planted one
+
+Awarding all lanes within capacity, 12,000 shipments, mean of 5 seeds
+  capacity  kept for   lane by lane    limits   regret above   unassigned   cheapest
+            2nd        over limits     cost     cheapest       regret/cheapest  takes
+      100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      8 ms
+      100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     17 ms
+       90%       0%            35.0%  $   6.67  $       0.42       269.8 /  0.0      9 ms
+       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     19 ms
+  Costs are USD per shipment. Unassigned shipments found no carrier with room.
 
 Delivery stops
   40 cases of 9 stops: 0.73% above the shortest plan on average, worst 11.39%, exact in 28
   nearest-stop baseline on the same cases: 16.34% above on average
-  20 cases of 60 stops: 27.9% fewer km than the baseline, 3 ms per plan
+  20 cases of 60 stops: 27.9% fewer km than the baseline, 4 ms per plan
 ```
 
 What this shows:
 
-- Ranking by risk cost beats both simpler rules at 4,000 and 12,000 shipments. With only
-  1,500 (about seven per carrier and lane) it is best on hardly more lanes than taking
-  the cheapest carrier, although its misses cost less.
-- A prior weight of 2 to 5 estimates late rates more accurately than 10, yet 10 gives better
-  picks when data is scarce. Choosing the minimum over carriers favours lucky short
-  histories, and stronger blending damps that. The default is 10.
-- The cautious late rate picks worse than the blended one at every size: it avoids good
-  carriers that have a short record on the lane. With 4,000 shipments or fewer it is even
-  worse than taking the cheapest carrier.
-- The audit result is high because the planted errors break exact tariff rules. The
-  one miss is smaller than the $1.00 tolerance. The causes are the ones the program knows,
-  so naming them is easy here; 7 of 203 typing errors happened to equal a wrong fuel rate.
+- Ranking by risk cost beats both simpler rules at every size. With only 1,500 shipments
+  (about seven per carrier and lane) its misses still cost $3.72 per shipment.
+- Blending weight: 2 to 5 estimates late rates most accurately. For picks, a weight of 10
+  or 20 is best when data is scarce, because choosing the minimum over carriers favours
+  lucky short histories and blending damps that. With 12,000 shipments little blending
+  is best, partly because C2 changed in July and its whole-year record misleads. The
+  default stays 10, a middle course.
+- Recent late rates follow C2's change: with 12,000 shipments they were 8.2 points off
+  its true rate against 10.2 for blended, and they picked best on 84.5 % of lanes, the
+  highest of all. With 1,500 shipments they were noisier and picked a little worse.
+- The cautious late rate picks worse than blended at every size: it avoids good carriers
+  with a short record on the lane.
+- Auditing with each carrier's fuel table finds every planted error and nothing else.
+  Auditing the same invoices with one fixed fuel rate per carrier flags 6.6 times as
+  many, 85 % of them correct bills. The causes are the ones the program knows, so naming
+  them is easy here; 6 of 205 typing errors happened to equal a wrong fuel rate.
+- With the sample capacity, giving every lane to its best carrier would put 31 % of all
+  shipments on carriers that have no room for them. Keeping every limit costs $4.50 to
+  $6.70 per shipment. The regret rule is within about $1 of the cheapest award but leaves
+  20 to 285 shipments without a carrier, where the min-cost flow places all of them.
 
 Speed depends on the machine; the other figures repeat exactly because seeds are fixed.
 
@@ -203,8 +236,10 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
   averaged over all of a carrier's lanes.
 - Scorecard floors, targets and default weights are judgements, not industry standards.
 - The web server has no accounts and is meant for one person on one computer.
-- A carrier's history is assumed to predict its future; there is no trend or season.
+- A carrier's history is assumed to predict its future. The recent late rate follows a
+  change, but nothing models season, and the half-life of 91 days was not tuned.
 - "Days late" counts calendar days. Transit and promised dates use business days.
 - Stops use straight-line distance, one terminal, identical trucks and no delivery time
   windows. The worst 9-stop case was 11.39 % above the shortest plan.
 - The generator spreads past shipments evenly at random over the carriers on a lane.
+  Apart from one carrier that gets worse in July, its carriers do not change.
