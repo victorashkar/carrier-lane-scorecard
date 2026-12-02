@@ -4,10 +4,11 @@ Steps, in the order a less-than-truckload invoice applies them:
   1. billable weight  = the larger of actual weight and volume x minimum density
   2. linehaul         = best weight break, including "deficit weight" rating
   3. minimum charge   = linehaul is never below it
-  4. fuel surcharge   = percentage of linehaul
+  4. fuel surcharge   = percentage of linehaul (fixed, or from the week's diesel price)
   5. accessorials     = fixed fees such as liftgate or residential delivery
 """
 from dataclasses import dataclass
+from typing import Optional
 
 from .money import divide_half_up
 
@@ -66,6 +67,7 @@ class Tariff:
     fuel_bp: int  # fuel surcharge in basis points: 1850 = 18.50 %
     min_density: int  # pounds per cubic foot
     accessorials: dict  # code -> cents
+    diesel: Optional[tuple] = None  # (week start, mills) when fuel_bp came from a fuel table
 
 
 @dataclass(frozen=True)

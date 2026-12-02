@@ -1,13 +1,21 @@
 """Find the tariffs that apply to a lane on a given day."""
 from collections import defaultdict
+from dataclasses import replace
 
+from .fuel import read_fuel
 from .rating import RateBreak, Tariff
 
 
 class TariffBook:
-    """All tariffs in memory, looked up by (lane, date)."""
+    """All tariffs in memory, looked up by (lane, date).
 
-    def __init__(self, connection):
+    With `weekly_fuel` a carrier that has a fuel table is charged the surcharge of
+    the ship date's diesel price; otherwise, and when no price is known yet, its
+    fixed percentage from carriers.csv applies.
+    """
+
+    def __init__(self, connection, weekly_fuel=True):
+        self._fuel_tables, self._diesel = read_fuel(connection) if weekly_fuel else ({}, None)
         accessorials = defaultdict(dict)
         for row in connection.execute("SELECT * FROM accessorials"):
             accessorials[row["carrier_id"]][row["code"]] = row["charge_cents"]
@@ -52,9 +60,18 @@ class TariffBook:
         for valid_from, valid_to, tariff in self._by_lane.get((origin, dest), []):
             if valid_from <= day <= valid_to:
                 found[tariff.carrier_id] = tariff  # rows are ordered by valid_from
-        return found
+        return {carrier_id: self._with_fuel(tariff, day) for carrier_id, tariff in found.items()}
+
+    def _with_fuel(self, tariff, day):
+        table = self._fuel_tables.get(tariff.carrier_id)
+        price = self._diesel.on(day) if table and self._diesel else None
+        if price is None:
+            return tariff
+        return replace(tariff, fuel_bp=table.surcharge_bp(price[1]), diesel=price)
 
     def other_periods(self, origin, dest, tariff):
-        """The same carrier's tariffs on the lane for other dates."""
-        return [t for _, _, t in self._by_lane.get((origin, dest), [])
-                if t.carrier_id == tariff.carrier_id and t is not tariff]
+        """The same carrier's rates on the lane for other dates, with the fuel of `tariff`."""
+        same_fuel = [replace(t, fuel_bp=tariff.fuel_bp, diesel=tariff.diesel)
+                     for _, _, t in self._by_lane.get((origin, dest), [])
+                     if t.carrier_id == tariff.carrier_id]
+        return [t for t in same_fuel if t != tariff]
