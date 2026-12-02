@@ -37,6 +37,15 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("on time", out)
 
+    def test_offers_for_every_carrier_and_one(self):
+        code, out, _ = self.run_cli("offers", "--db", self.db)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip().splitlines()), 9)
+        code, out, _ = self.run_cli("offers", "--carrier", "C4", "--db", self.db)
+        self.assertIn("The FAK rule rated", out)
+        code, _, err = self.run_cli("offers", "--carrier", "C9", "--db", self.db)
+        self.assertEqual((code, err.strip()), (1, "error: C9 has made no offer"))
+
     def test_award_keeps_capacity_and_explains_lanes(self):
         code, out, _ = self.run_cli("award", "--db", self.db, "--backup-share", "10")
         self.assertEqual(code, 0)

@@ -8,11 +8,14 @@ from . import db
 from .award import demands_from, every_method, limits_for, weekly_capacity, weeks_of_history
 from .award_explain import capacity_value, lane_rows
 from .audit import audit_invoices, summarise
+from .class_tariff import read_offers
 from .compare import Settings, compare_all
 from .explain import explain_lane
 from .generate import generate
 from .kpi import GROUPS, latest_date, on_time
 from .money import format_usd, readable_usd, to_cents
+from .offer_compare import break_even_discount, compare_offer
+from .offer_explain import reasons
 from .reliability import METHODS
 from .report import percent, write_report
 from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
@@ -21,7 +24,7 @@ from .transit import transit_records
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
 
-READS_DATABASE = {"kpi", "transit", "compare", "award", "audit", "report"}
+READS_DATABASE = {"kpi", "transit", "compare", "award", "offers", "audit", "report"}
 
 
 def table(header, rows):
@@ -126,6 +129,33 @@ def share(text):
     return value / 100
 
 
+def cmd_offers(args, connection):
+    base, offers = read_offers(connection)
+    if not offers or not base:
+        raise ValueError("no discount offers: base_rates.csv and discounts.csv are not loaded")
+    if args.carrier and args.carrier not in offers:
+        raise ValueError(f"{args.carrier} has made no offer")
+    book = TariffBook(connection)
+    shipments = connection.execute("SELECT * FROM shipments ORDER BY shipment_id").fetchall()
+    results = [compare_offer(shipments, book, base, offers[c])
+               for c in sorted(offers) if c == (args.carrier or c)]
+    rows = []
+    for r in results:
+        needed = break_even_discount(r)
+        rows.append([r.offer.carrier_id, len(r.priced), f"{format_usd(r.offer.discount_bp)}%",
+                     "-" if needed is None else f"{format_usd(needed)}%",
+                     readable_usd(r.tariff_cents), readable_usd(r.offer_cents),
+                     readable_usd(r.tariff_cents - r.offer_cents)])
+    print(table(["carrier", "shipments", "discount", "break-even", "own tariff", "offer",
+                 "offer saves"], rows))
+    if args.carrier:
+        print("\n" + table(["class", "shipments", "own tariff", "offer", "at minimum"], [
+            [t.freight_class, t.shipments, readable_usd(t.tariff_cents),
+             readable_usd(t.offer_cents), t.at_absolute_minimum]
+            for t in results[0].by_class()]))
+        print("\n" + "\n".join(reasons(results[0])))
+
+
 def cmd_audit(args, connection):
     findings = audit_invoices(connection, TariffBook(connection), args.tolerance)
     print(table(["finding", "invoices", "net USD"], [
@@ -218,6 +248,11 @@ def build_parser():
                      help="percent of each lane kept for a second carrier")
     add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("offers", cmd_offers, "discount offers off a base tariff against own tariffs")
+    sub.set_defaults(as_of=None)
+    sub.add_argument("--carrier", help="show one carrier by freight class, with reasons")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("audit", cmd_audit, "check invoices against tariffs")
