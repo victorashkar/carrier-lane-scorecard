@@ -1,16 +1,18 @@
 # carrier-lane-scorecard
 
-A Python tool that reads shipment, tariff and invoice CSV files and answers five
+A Python tool that reads shipment, tariff and invoice CSV files and answers six
 logistics questions:
 
 1. **Carrier rate comparison:** which carrier is the best choice on each lane
    (origin-destination pair) once late deliveries are given a cost?
 2. **Lane award:** how should all lanes be shared out when each carrier can take only
    so many shipments a week?
-3. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
+3. **Discount offers:** would a carrier's discount off a class-based base tariff have
+   cost less than its own tariff on the same shipments?
+4. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
    time in full (OTIF)?
-4. **Invoice audit:** which freight bills differ from the agreed tariff?
-5. **Delivery stops:** in what order should trucks visit one day of stops?
+5. **Invoice audit:** which freight bills differ from the agreed tariff?
+6. **Delivery stops:** in what order should trucks visit one day of stops?
 
 It has a web interface and a command line. The calculations use only the Python standard
 library (3.9 or newer) and SQLite; the web pages use Flask.
@@ -27,10 +29,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 Press "Load sample" on the Data page to start. The server listens on this computer only
 and has no accounts; it is a single-user tool. Files are kept in the folder `data/`.
-Three files are optional: `capacity.csv` (shipments a week per carrier, for the Award
-page), and `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the week's
-diesel price instead of a fixed percentage). An upload can replace a file or add its
-rows below the loaded ones.
+Five files are optional: `capacity.csv` (shipments a week per carrier, for the Award
+page), `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the week's
+diesel price instead of a fixed percentage), and `base_rates.csv` with `discounts.csv`
+(a base tariff by freight class and each carrier's discount off it, for the Offers
+page). An upload can replace a file or add its rows below the loaded ones.
 
 The same calculations on the command line, without Flask:
 
@@ -42,6 +45,7 @@ python3 -m lanescore transit                   # carriers against their own tran
 python3 -m lanescore compare                   # best carrier on every lane
 python3 -m lanescore compare --lane ATL-CLT    # every carrier on one lane, and why
 python3 -m lanescore award --backup-share 10  # all lanes at once within capacity
+python3 -m lanescore offers --carrier C4       # a discount offer against the own tariff
 python3 -m lanescore audit
 python3 -m lanescore routes
 python3 -m lanescore report                    # out/report.md and out/routing_guide.csv
@@ -85,7 +89,8 @@ On this lane C1 was late 15 of 52 times and C5 15 of 58. If both were equally pu
 | Transit | the promised date against the carrier's own quoted transit time |
 | Lanes | best carrier per lane; each lane explains its ranking and its break-even late cost |
 | Award | all lanes at once within carrier capacity: three methods, load per carrier, reason per lane |
-| Quote | price one shipment with every carrier and show each step |
+| Quote | price one shipment with every carrier and show each step, also under each discount offer |
+| Offers | a carrier's discount offer against its own tariff by freight class; the terms can be changed |
 | Invoice audit | wrong bills, their likely cause, and the amount to claim from each carrier |
 | Scorecard | one weighted score per carrier; the weights can be changed |
 | Stops | routes for one day on a map, compared with driving to the nearest stop |
@@ -104,6 +109,9 @@ flowchart LR
     U[uploaded CSV] --> W
     W --> D[(SQLite)]
     D --> T[tariffs.py + rating.py<br>price a shipment]
+    D --> F[freight_class.py, class_tariff.py<br>offer_compare.py: discount offers]
+    T --> F
+    F --> O
     D --> K[kpi.py, transit.py<br>control_chart.py]
     K --> L[reliability.py<br>late rates]
     T --> C[compare.py<br>rank carriers per lane]
@@ -133,9 +141,9 @@ cost among the carriers that were not excluded.
 Python 3.9.6, Darwin arm64
 
 Speed (12,000 shipments, seed 101)
-  load CSV to SQLite       26160 rows in 0.13 s
-  compare carriers         40 lanes, 202 carrier-lane pairs in 0.72 s
-  audit invoices           11914 invoices in 0.40 s
+  load CSV to SQLite       28768 rows in 0.13 s
+  compare carriers         40 lanes, 202 carrier-lane pairs in 0.67 s
+  audit invoices           11914 invoices in 0.39 s
 
 Late-rate error in percentage points, mean of 5 seeds
   prior weight        0       2       5      10      20
@@ -186,10 +194,18 @@ Awarding all lanes within capacity, 12,000 shipments, mean of 5 seeds
   capacity  kept for   lane by lane    limits   regret above   unassigned   cheapest
             2nd        over limits     cost     cheapest       regret/cheapest  takes
       100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      8 ms
-      100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     17 ms
+      100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     16 ms
        90%       0%            35.0%  $   6.67  $       0.42       269.8 /  0.0      9 ms
-       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     19 ms
+       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     18 ms
   Costs are USD per shipment. Unassigned shipments found no carrier with room.
+
+Discount offers (66 % to 72 % off the base tariff) against each carrier's own
+tariff, 12,000 shipments, 5 seeds x 8 carriers
+  freight density     shipments   break-even discount   offer cheaper
+  15 lb/ft3 and up          41%                 64.1%       40 of 40
+  8 to 15 lb/ft3            41%                 69.9%       12 of 40
+  under 8 lb/ft3            18%                 74.7%        0 of 40
+  all shipments            100%                 69.4%       15 of 40
 
 Control chart, 2000 simulated years of 100 shipments a month, late rate 20 %
   rules in use                   steady carrier flagged   20 % to 30 % in July:
@@ -201,7 +217,7 @@ Control chart, 2000 simulated years of 100 shipments a month, late rate 20 %
 Delivery stops
   40 cases of 9 stops: 0.73% above the shortest plan on average, worst 11.39%, exact in 28
   nearest-stop baseline on the same cases: 16.34% above on average
-  20 cases of 60 stops: 27.9% fewer km than the baseline, 4 ms per plan
+  20 cases of 60 stops: 27.9% fewer km than the baseline, 3 ms per plan
 ```
 
 What this shows:
@@ -218,6 +234,11 @@ What this shows:
   highest of all. With 1,500 shipments they were noisier and picked a little worse.
 - The cautious late rate picks worse than blended at every size: it avoids good carriers
   with a short record on the lane.
+- A discount off a class tariff suits dense freight. On shipments of 15 lb/ft3 and more
+  every offer beat the carrier's own tariff; under 8 lb/ft3 none did, because the class
+  tariff charges light freight far more per pound than a minimum density does. Over the
+  whole sample mix 15 of 40 offers were cheaper, so the answer depends on the shipper's
+  freight, which is why the Offers page shows it by class.
 - Auditing with each carrier's fuel table finds every planted error and nothing else.
   Auditing the same invoices with one fixed fuel rate per carrier flags 6.6 times as
   many, 85 % of them correct bills. The causes are the ones the program knows, so naming
@@ -238,8 +259,11 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 - Synthetic data has tidy causes. Real tariffs, delays and invoices are messier, so the
   accuracy figures say the method works on this model, not that it would reach them
   elsewhere.
-- Pricing is a simplified less-than-truckload tariff: no freight classes or discounts.
-  A carrier has one fuel table for all lanes, and diesel has one national price a week.
+- Pricing is a simplified less-than-truckload tariff. Freight classes come from density
+  only; real commodities may have their own class. Discount offers are compared but not
+  used for ranking, award or audit, which use each carrier's own tariff. The base tariff
+  has no dates. A carrier has one fuel table for all lanes, and diesel has one national
+  price a week.
 - The award counts shipments, not weight or trucks, and assumes the next period ships
   what the last one did. A carrier's price and service do not change with the volume
   it is given.

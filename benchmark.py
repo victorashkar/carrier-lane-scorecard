@@ -15,11 +15,14 @@ from lanescore import db
 from lanescore.audit import audit_invoices
 from lanescore.award import (by_regret, cheapest, demands_from, lane_by_lane, limits_for,
                              weekly_capacity, weeks_of_history)
+from lanescore.class_tariff import read_offers
 from lanescore.compare import Settings, compare_all
 from lanescore.control_chart import judge_months
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
+from lanescore.freight_class import density
 from lanescore.load import load_directory
+from lanescore.offer_compare import break_even_discount, compare_offer
 from lanescore.reliability import CautiousLateRates, LateRates, RecentLateRates
 from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
 from lanescore.tariffs import TariffBook
@@ -251,6 +254,39 @@ def awards():
     print("  Costs are USD per shipment. Unassigned shipments found no carrier with room.")
 
 
+DENSITY_BANDS = (("15 lb/ft3 and up", 15, None), ("8 to 15 lb/ft3", 8, 15),
+                 ("under 8 lb/ft3", 0, 8), ("all shipments", 0, None))
+
+
+def discount_offers():
+    """Which freight a discount off a class tariff suits, against each carrier's own tariff."""
+    found = {name: [] for name, _, _ in DENSITY_BANDS}
+    for seed in SEEDS:
+        with tempfile.TemporaryDirectory() as folder:
+            connection, _ = open_data(folder, 12000, seed)
+        book, (base, offers) = TariffBook(connection), read_offers(connection)
+        shipments = connection.execute("SELECT * FROM shipments").fetchall()
+        connection.close()
+        for name, low, high in DENSITY_BANDS:
+            band = [s for s in shipments
+                    if low <= density(s["weight_lb"], s["volume_ft3"]) < (high or 1e9)]
+            for offer in offers.values():
+                result = compare_offer(band, book, base, offer)
+                found[name].append((len(result.priced), break_even_discount(result),
+                                    result.offer_cents < result.tariff_cents))
+    trials = len(SEEDS) * len(offers)
+    print("\nDiscount offers (66 % to 72 % off the base tariff) against each carrier's own")
+    print(f"tariff, 12,000 shipments, {len(SEEDS)} seeds x {len(offers)} carriers")
+    print("  freight density     shipments   break-even discount   offer cheaper")
+    total = mean(priced for priced, _, _ in found["all shipments"])
+    for name, rows in found.items():
+        priced = mean(p for p, _, _ in rows)
+        needed = mean(bp for _, bp, _ in rows if bp is not None) / 100
+        cheaper = sum(c for _, _, c in rows)
+        print(f"  {name:<18} {priced / total:>10.0%}   {needed:>18.1f}%   "
+              f"{cheaper:>6} of {trials}")
+
+
 def control_chart():
     """How often a carrier that never changes is flagged, and how soon a change is seen."""
     rng = random.Random(101)
@@ -319,5 +355,6 @@ if __name__ == "__main__":
     audit()
     billing_causes()
     awards()
+    discount_offers()
     control_chart()
     routes()
