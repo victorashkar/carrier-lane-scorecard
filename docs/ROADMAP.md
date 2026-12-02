@@ -20,8 +20,8 @@ matters. Finished items move to the bottom.
   season; a carrier's capacity on one lane is not limited separately.
 - The audit replays causes one at a time; two mistakes on one bill stay unexplained.
 - Naming causes made the audit about four times slower (0.40 s for 11,914 invoices).
-- The control chart assumes independent shipments; a storm breaks that. Its false-alarm
-  rate with all four rules has not been measured.
+- The control chart assumes independent shipments; a storm breaks that. It finds only
+  about a third of rises from 20 % to 30 % late within six months.
 - Apart from one carrier that gets worse in July, the generator has no trend or season,
   so the control chart has little to find in the sample.
 - The half-life of 91 days is a judgement; the benchmark tried only that one.

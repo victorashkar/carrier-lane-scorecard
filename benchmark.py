@@ -16,6 +16,7 @@ from lanescore.audit import audit_invoices
 from lanescore.award import (by_regret, cheapest, demands_from, lane_by_lane, limits_for,
                              weekly_capacity, weeks_of_history)
 from lanescore.compare import Settings, compare_all
+from lanescore.control_chart import judge_months
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
 from lanescore.load import load_directory
@@ -250,6 +251,38 @@ def awards():
     print("  Costs are USD per shipment. Unassigned shipments found no carrier with room.")
 
 
+def control_chart():
+    """How often a carrier that never changes is flagged, and how soon a change is seen."""
+    rng = random.Random(101)
+    years = 2000
+
+    def simulated_year(late_rate_by_month):
+        return [(f"m{month:02d}", 100, sum(rng.random() < rate for _ in range(100)))
+                for month, rate in enumerate(late_rate_by_month)]
+
+    def first_signals(counts):
+        """{rule: first month index it fired in}"""
+        found = {}
+        for index, month in enumerate(judge_months(counts)[1]):
+            if month.signal:
+                rule = ("limits" if "chance" in month.signal else
+                        "in a row" if "in a row" in month.signal else "shift")
+                found.setdefault(rule, index)
+        return found
+
+    steady = [first_signals(simulated_year([0.2] * 12)) for _ in range(years)]
+    worse = [first_signals(simulated_year([0.2] * 6 + [0.3] * 6)) for _ in range(years)]
+    print(f"\nControl chart, {years} simulated years of 100 shipments a month, late rate 20 %")
+    print("  rules in use                   steady carrier flagged   20 % to 30 % in July:")
+    print("                                 in the year              flagged by December")
+    for name, rules in (("limits only", {"limits"}), ("limits and 8 in a row",
+                                                       {"limits", "in a row"}),
+                        ("all four", {"limits", "in a row", "shift"})):
+        false = mean(bool(rules & set(found)) for found in steady)
+        caught = mean(any(found[r] >= 6 for r in rules & set(found)) for found in worse)
+        print(f"  {name:<30} {false:>10.1%}               {caught:>10.1%}")
+
+
 def random_stops(rng, count):
     return [Stop(f"T{n}", rng.uniform(-40, 40), rng.uniform(-40, 40),
                  rng.randint(100, 3000), rng.randint(10, 30)) for n in range(count)]
@@ -286,4 +319,5 @@ if __name__ == "__main__":
     audit()
     billing_causes()
     awards()
+    control_chart()
     routes()

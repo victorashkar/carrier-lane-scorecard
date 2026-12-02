@@ -191,6 +191,13 @@ Awarding all lanes within capacity, 12,000 shipments, mean of 5 seeds
        90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     19 ms
   Costs are USD per shipment. Unassigned shipments found no carrier with room.
 
+Control chart, 2000 simulated years of 100 shipments a month, late rate 20 %
+  rules in use                   steady carrier flagged   20 % to 30 % in July:
+                                 in the year              flagged by December
+  limits only                          1.8%                    18.9%
+  limits and 8 in a row                1.9%                    19.1%
+  all four                             3.4%                    35.1%
+
 Delivery stops
   40 cases of 9 stops: 0.73% above the shortest plan on average, worst 11.39%, exact in 28
   nearest-stop baseline on the same cases: 16.34% above on average
@@ -219,6 +226,10 @@ What this shows:
   shipments on carriers that have no room for them. Keeping every limit costs $4.50 to
   $6.70 per shipment. The regret rule is within about $1 of the cheapest award but leaves
   20 to 285 shipments without a carrier, where the min-cost flow places all of them.
+- The shift rules almost double how often the control chart sees a rise from 20 % to
+  30 % late within the six months after it (19 % to 35 % of simulated years), and
+  almost double false alarms for a carrier that never changes (1.8 % to 3.4 %). Even
+  so, most such rises go unflagged for half a year at 100 shipments a month.
 
 Speed depends on the machine; the other figures repeat exactly because seeds are fixed.
 
