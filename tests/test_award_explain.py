@@ -20,6 +20,11 @@ class LaneRowTests(unittest.TestCase):
         self.assertEqual(row.split, {"A": 15, "B": 5})
         self.assertEqual(row.reason, "25% is kept for a second carrier; 5 went to B at $2.50 more each")
 
+    def test_lane_with_one_carrier_cannot_keep_a_share(self):
+        lane = [LaneDemand("X", "Y", 9, {"A": 100})]
+        row, = lane_rows(cheapest(lane, {}, 0.3), lane, {}, 0.3)
+        self.assertEqual(row.reason, "all to A, the only carrier that qualifies")
+
     def test_unassigned_shipments_are_counted(self):
         # A's 5 go to lane 1; then both lanes can only use B, and the larger lane is first.
         limits = {"A": 5, "B": 5}

@@ -1,8 +1,10 @@
 {% extends "layout.html" %}
+{% from "_late_cost.html" import late_cost_fields, late_rate_note %}
 {% block title %}Lane {{ lane.origin }} to {{ lane.dest }}{% endblock %}
 {% block main %}
 <p><a href="{{ url_for('lanes.index', **c.query) }}">All lanes</a></p>
-{% include "_lane_form.html" %}
+<form>{{ late_cost_fields(c) }}<button>Compare</button></form>
+{{ late_rate_note() }}
 <section>
   <h2>Why this order</h2>
   {% for sentence in reasons %}<p>{{ sentence }}</p>{% endfor %}

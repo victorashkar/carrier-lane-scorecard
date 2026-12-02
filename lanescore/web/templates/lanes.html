@@ -1,7 +1,9 @@
 {% extends "layout.html" %}
+{% from "_late_cost.html" import late_cost_fields, late_rate_note %}
 {% block title %}Best carrier on each lane{% endblock %}
 {% block main %}
-{% include "_lane_form.html" %}
+<form>{{ late_cost_fields(c) }}<button>Compare</button></form>
+{{ late_rate_note() }}
 {% if guide %}
 <section>
   <h2>Routing guide</h2>

@@ -38,7 +38,8 @@ class Comparison:
                 "prior_weight": self.prior_weight, "method": self.method, "as_of": self.as_of}
 
 
-def _compare():
+def compare_from_request():
+    """Lane comparisons with the late-cost inputs of the address."""
     settings = Settings(
         late_cost_cents=money(request.args, "late_cost", "Cost of a late delivery",
                               Settings.late_cost_cents, HIGHEST_COST),
@@ -56,7 +57,7 @@ def _compare():
 
 @pages.get("/")
 def index():
-    comparison = _compare()
+    comparison = compare_from_request()
     return render_template("lanes.html", c=comparison,
                            guide=[dict(zip(GUIDE_HEADER, row))
                                   for row in routing_guide(comparison.lanes)])
@@ -64,13 +65,13 @@ def index():
 
 @pages.get("/export.csv")
 def export():
-    comparison = _compare()
+    comparison = compare_from_request()
     return csv_download("routing_guide.csv", GUIDE_HEADER, routing_guide(comparison.lanes))
 
 
 @pages.get("/<origin>/<dest>")
 def lane(origin, dest):
-    comparison = _compare()
+    comparison = compare_from_request()
     found = [x for x in comparison.lanes if (x.origin, x.dest) == (origin, dest)]
     if not found:
         raise InputError(f"no shipments on lane {origin}-{dest} by {comparison.as_of}")

@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% from "_late_cost.html" import late_cost_fields %}
+{% block title %}Award all lanes within capacity{% endblock %}
+{% block main %}
+<form>
+  {{ late_cost_fields(s.comparison) }}
+  <label>Kept for a second carrier, % <input name="backup_share" value="{{ s.backup_percent }}" inputmode="numeric"></label>
+  <label>Capacity, % of capacity.csv <input name="capacity" value="{{ s.capacity_percent }}" inputmode="numeric"></label>
+  <label>Award to list <select name="award">{% for name in s.awards %}<option{% if name == s.shown %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <button>Award</button>
+</form>
+<p class="soft">The {{ total }} shipments of the {{ "%.1f"|format(s.weeks) }} weeks up to {{ s.comparison.as_of }} are given out again,
+  each at its carrier's risk cost from the Lanes page. A carrier may take at most its weekly capacity times the number of weeks.</p>
+{% if not s.weekly %}
+<p class="error" role="alert">No capacity.csv is loaded, so no carrier has a limit and the three awards differ only by the share kept for a second carrier.
+  Upload one on the Data page with the columns carrier_id and shipments_per_week.</p>
+{% endif %}
+{% if s.demands %}
+<section>
+  <h2>Three ways to award</h2>
+  <table>
+    <thead><tr><th>Method</th><th class="num">Risk cost</th><th class="num">Per shipment</th><th class="num">Above cheapest</th>
+      <th class="num">Unassigned</th><th>Over their limit</th></tr></thead>
+    <tbody>{% for m in methods %}
+      <tr><td>{{ m.name }}</td><td class="num">{{ m.cost|usd }}</td><td class="num">{{ m.per_shipment|round|int|usd }}</td>
+        <td class="num">{% if m.above_cheapest is none %}{{ m.more_served|abs }} {{ "more" if m.more_served > 0 else "fewer" }} served{% else %}{{ m.above_cheapest|usd }}{% endif %}</td><td class="num">{{ m.unassigned }}</td><td>{{ m.over|join(", ") or "none" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">Lane by lane gives each lane to its best carrier and ignores the limits, so it is the lowest cost there could be, and usually not possible.
+    Regret serves first the lane that would lose most if its best carrier filled up; it is quick and can be followed by hand, but it can leave freight without a carrier.
+    Cheapest finds the lowest total that keeps every limit (a min-cost flow). Lanes where no carrier qualifies are not awarded.</p>
+</section>
+{% if chart %}
+<section>
+  <h2>Shipments per carrier</h2>
+  {{ chart }}
+  <table>
+    <thead><tr><th>Carrier</th><th class="num">Per week</th><th class="num">Limit</th>{% for name in loads %}<th class="num">{{ name }}</th>{% endfor %}
+      <th class="num">One more a week saves</th></tr></thead>
+    <tbody>{% for c in carriers %}
+      <tr><td>{{ c }}</td><td class="num">{% if c in s.weekly %}{{ "%.1f"|format(s.weekly[c]) }}{% else %}-{% endif %}</td>
+        <td class="num">{{ s.limits.get(c, "none") }}</td>{% for load in loads.values() %}<td class="num">{{ load.get(c, 0) }}</td>{% endfor %}
+        <td class="num">{% if c in values %}{{ values[c]|usd }}{% else %}-{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="soft">"One more a week saves" is how much lower the cheapest award would be over the whole period if a full carrier took one more shipment each week:
+    the most it is worth paying for that capacity. A carrier with room left would save nothing. Empty while freight is left unassigned.</p>
+</section>
+{% endif %}
+<section>
+  <h2>Lanes, {{ s.shown }} award</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Lane</th><th class="num">Shipments</th><th>Carriers</th><th class="num">Above best</th><th>Why</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td><a href="{{ url_for('lanes.lane', origin=r.origin, dest=r.dest, **s.comparison.query) }}">{{ r.origin }}-{{ r.dest }}</a></td>
+        <td class="num">{{ r.shipments }}</td><td>{% for c, n in r.split.items() %}{{ c }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        <td class="num">{{ r.above_best_cents|usd }}</td><td>{{ r.reason }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p><a href="{{ url_for('award.export', **s.query) }}">Download as CSV</a></p>
+</section>
+{% else %}
+<p>No lane has a carrier to award by {{ s.comparison.as_of or "any date" }}.</p>
+{% endif %}
+{% endblock %}

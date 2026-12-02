@@ -5,13 +5,14 @@ from werkzeug.exceptions import HTTPException
 from ..money import format_usd
 from ..report import DATA_NOTE, percent
 from ..workspace import Workspace
-from . import audit_page, data_page, kpi_page, lane_page, quote_page, scorecard_page, stops_page
+from . import (audit_page, award_page, data_page, kpi_page, lane_page, quote_page,
+               scorecard_page, stops_page)
 from .inputs import InputError
 
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 PAGES = [("data.index", "Data"), ("kpi.index", "On-time KPIs"), ("kpi.months", "Months"),
          ("kpi.transit", "Transit"),
-         ("lanes.index", "Lanes"), ("quote.index", "Quote"),
+         ("lanes.index", "Lanes"), ("award.index", "Award"), ("quote.index", "Quote"),
          ("audit.index", "Invoice audit"),
          ("scorecard.index", "Scorecard"), ("stops.index", "Stops")]
 
@@ -20,8 +21,8 @@ def create_app(folder="data"):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["WORKSPACE"] = Workspace(folder)
-    for module in (audit_page, data_page, kpi_page, lane_page, quote_page, scorecard_page,
-                   stops_page):
+    for module in (audit_page, award_page, data_page, kpi_page, lane_page, quote_page,
+                   scorecard_page, stops_page):
         app.register_blueprint(module.pages)
     app.jinja_env.filters.update(usd=format_usd, percent=percent)
 

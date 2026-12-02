@@ -38,7 +38,8 @@ def _reason(demand, split, short, best, above, load, limits, backup_share):
     moved = demand.shipments - to_best - short
     parts = []
     if to_best == demand.shipments:
-        parts.append(f"all to {best}, the lowest risk cost")
+        parts.append(f"all to {best}, " + ("the lowest risk cost" if len(demand.costs) > 1
+                                           else "the only carrier that qualifies"))
     elif moved:
         others = ", ".join(c for c in split if c != best)
         full = best in limits and load.get(best, 0) >= limits[best]

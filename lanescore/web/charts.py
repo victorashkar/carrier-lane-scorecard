@@ -222,3 +222,24 @@ def bars(label, rows, largest, format_value):
             f'fill="{BLUE}"/>'))
         parts.append(text(WIDTH, y + 12, format_value(value), "end"))
     return svg(WIDTH, ROW * len(rows) + 8, label, parts)
+
+
+def bars_against_limits(label, rows):
+    """A bar per (name, value, limit); a dark mark shows the limit, and a bar past
+    its limit is orange. A limit of None draws no mark."""
+    largest = max([v for _, v, _ in rows] + [lim for _, _, lim in rows if lim], default=0) or 1
+    scale = (WIDTH - LABEL_WIDTH - VALUE_WIDTH - 10) / largest
+    parts = legend([("within the limit", BLUE), ("over the limit", ORANGE)])
+    for index, (name, value, limit) in enumerate(rows):
+        y = TOP + ROW * index + 4
+        over = limit is not None and value > limit
+        parts.append(text(LABEL_WIDTH - 8, y + 12, name, "end"))
+        marks = [f'<rect x="{LABEL_WIDTH}" y="{y}" width="{value * scale:.1f}" height="16" '
+                 f'fill="{ORANGE if over else BLUE}"/>']
+        if limit is not None:
+            x = LABEL_WIDTH + limit * scale
+            marks.append(line(x, y - 3, x, y + 19, INK, 3))
+        tooltip = f"{name}: {value:,}" + ("" if limit is None else f" of a limit of {limit:,}")
+        parts.append(titled(tooltip, *marks))
+        parts.append(text(WIDTH, y + 12, f"{value:,}", "end"))
+    return svg(WIDTH, TOP + ROW * len(rows) + 8, label, parts)
