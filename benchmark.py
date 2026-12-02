@@ -19,7 +19,7 @@ from lanescore.compare import Settings, compare_all
 from lanescore.exact_stops import shortest_total_km
 from lanescore.generate import generate
 from lanescore.load import load_directory
-from lanescore.reliability import CautiousLateRates, LateRates
+from lanescore.reliability import CautiousLateRates, LateRates, RecentLateRates
 from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
 from lanescore.tariffs import TariffBook
 from lanescore.workdays import calendar_from
@@ -85,6 +85,14 @@ def pick_regret(lanes, truth, settings, key):
     return mean(hits), mean(extra)
 
 
+def late_rate_error(rates, lanes, truth, carrier=None):
+    """Mean absolute error of the late rates of ranked carriers, optionally of one carrier."""
+    return mean(abs(rates.late_rate(o.carrier_id, lane.origin, lane.dest)
+                    - truth[o.carrier_id, lane.origin, lane.dest])
+                for lane in lanes for o in lane.options
+                if carrier in (None, o.carrier_id))
+
+
 def late_rates():
     """Error of the late-rate estimate, and how good the resulting picks are."""
     settings = Settings()
@@ -105,16 +113,22 @@ def late_rates():
             for rule, key in rules.items():
                 regret.setdefault((size, rule), []).append(
                     pick_regret(lanes, truth, settings, key))
-            cautious = compare_all(
-                connection, book, CautiousLateRates(connection, AS_OF), calendar, settings)
-            regret.setdefault((size, "cautious"), []).append(
-                pick_regret(cautious, truth, settings, rules["risk cost"]))
+            for name, method in (("cautious", CautiousLateRates), ("recent", RecentLateRates)):
+                again = compare_all(connection, book, method(connection, AS_OF), calendar,
+                                    settings)
+                regret.setdefault((size, name), []).append(
+                    pick_regret(again, truth, settings, rules["risk cost"]))
+                estimate = method(connection, AS_OF)
+                errors.setdefault((size, name), []).append(
+                    late_rate_error(estimate, lanes, truth))
+                errors.setdefault((size, name, "C2"), []).append(
+                    late_rate_error(estimate, lanes, truth, "C2"))
+            errors.setdefault((size, "blended", "C2"), []).append(
+                late_rate_error(LateRates(connection, AS_OF), lanes, truth, "C2"))
             for weight in PRIOR_WEIGHTS:
                 rates = LateRates(connection, AS_OF, weight)
-                errors.setdefault((size, weight), []).append(mean(
-                    abs(rates.late_rate(o.carrier_id, lane.origin, lane.dest)
-                        - truth[o.carrier_id, lane.origin, lane.dest])
-                    for lane in lanes for o in lane.options))
+                errors.setdefault((size, weight), []).append(
+                    late_rate_error(rates, lanes, truth))
                 again = compare_all(connection, book, rates, calendar, settings)
                 by_weight.setdefault((size, weight), []).append(
                     pick_regret(again, truth, settings, rules["risk cost"]))
@@ -126,6 +140,16 @@ def late_rates():
         print(f"  {size:>6} ships " + "".join(
             f"{100 * mean(errors[size, w]):>8.2f}" for w in PRIOR_WEIGHTS))
 
+    print("\nThe same error for the other ways (weight 10), on all lanes and on the lanes")
+    print("of C2, the carrier that is late 2.5 times as often from July")
+    columns = [("recent", None), ("cautious", None),
+               ("blended", "C2"), ("recent", "C2"), ("cautious", "C2")]
+    print(" " * 14 + "".join(f"{name + (' C2' if c2 else ''):>12}" for name, c2 in columns))
+    for size in SIZES:
+        print(f"  {size:>6} ships " + "".join(
+            f"{100 * mean(errors[(size, name, c2) if c2 else (size, name)]):>12.2f}"
+            for name, c2 in columns))
+
     print("\nUSD per shipment above the truly best pick, for the same prior weights")
     for size in SIZES:
         print(f"  {size:>6} ships " + "".join(
@@ -134,7 +158,7 @@ def late_rates():
     print(f"\nCarrier picks against the truth, mean of {len(SEEDS)} seeds "
           f"(late delivery costs ${settings.late_cost_cents / 100:.0f})")
     for size in SIZES:
-        for rule in (*rules, "cautious"):
+        for rule in (*rules, "cautious", "recent"):
             hit = mean(h for h, _ in regret[size, rule])
             extra = mean(e for _, e in regret[size, rule])
             print(f"  {size:>6} ships  {rule:<17} best pick on {hit:6.1%} of lanes, "
