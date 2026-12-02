@@ -25,6 +25,10 @@ class AcceptanceRates:
         """(accepted, offered) tenders on the lane."""
         return self._lane.get((carrier_id, origin, dest), (0, 0))
 
+    def carriers(self):
+        """{carrier_id: (accepted, offered)} on all lanes."""
+        return dict(sorted(self._carrier.items()))
+
     def carrier_rate(self, carrier_id):
         taken, offered = self._carrier.get(carrier_id, (0, 0))
         return blended_rate(taken, offered, self.overall, self.prior_weight)

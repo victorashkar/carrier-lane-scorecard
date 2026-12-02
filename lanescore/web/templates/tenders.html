@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% from "_late_cost.html" import late_cost_fields %}
+{% block title %}Tender acceptance{% endblock %}
+{% block main %}
+<form>
+  {{ late_cost_fields(c) }}
+  <label>Cost of a refused tender, USD <input name="refusal_cost" value="{{ s.refusal_cents|amount }}" inputmode="decimal"></label>
+  <label>Spot premium, % <input name="spot_premium" value="{{ s.premium_percent }}" inputmode="numeric"></label>
+  <button>Rank</button>
+</form>
+<p class="soft">A load is offered to the first carrier of the lane's routing guide; if it refuses, to the next, and if all refuse, to the spot market,
+  priced here as the lane's lowest risk cost plus the spot premium. A refusal costs the time to offer the load again and a later pickup.
+  The cheapest guide orders carriers by risk cost plus the cost of a refusal divided by the share of tenders the carrier accepts.</p>
+{% if not s.acceptance.known %}
+<p>No tender history is loaded (<code>tenders.csv</code>), so every carrier is taken to accept every load and the guides are ordered by risk cost alone.</p>
+{% endif %}
+{% if acceptance_chart %}
+<section>
+  <h2>Share of tenders accepted, all lanes</h2>
+  {{ acceptance_chart }}
+  <p class="soft">The line is the 95 % range. On a lane the share is blended with the carrier's share on all lanes, as if {{ c.prior_weight }} more tenders had been seen.</p>
+</section>
+{% endif %}
+{% if savings_chart %}
+<section>
+  <h2>Lanes where counting refusals saves money, USD a load</h2>
+  {{ savings_chart }}
+</section>
+{% endif %}
+<section>
+  <h2>Routing guide per lane</h2>
+  <p>{{ changed|length }} of {{ s.guides|length }} lanes get a cheaper guide when refusals are counted.
+    <a href="{{ url_for('tenders.export', **s.query) }}">Download as CSV</a></p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Lane</th><th>By risk cost</th><th>By effective cost</th><th class="num">Expected USD a load</th><th class="num">With refusals counted</th><th class="num">Saving</th><th>Reason</th></tr></thead>
+    <tbody>{% for g in s.guides %}
+      <tr><td><a href="{{ url_for('lanes.lane', origin=g.origin, dest=g.dest, **c.query) }}">{{ g.origin }}-{{ g.dest }}</a></td>
+        <td>{{ order(g.usual) }}</td><td>{{ order(g.best) }}</td>
+        <td class="num">{{ g.usual.expected_cost_cents()|round|int|usd }}</td><td class="num">{{ g.best.expected_cost_cents()|round|int|usd }}</td>
+        <td class="num">{{ g.saving_cents|round|int|usd }}</td><td>{{ g.reason }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="soft">Expected cost includes the loads that go to later carriers and to the spot market, and the refusals on the way. Carriers that cost more than the spot market are left out.</p>
+</section>
+{% endblock %}
