@@ -1,11 +1,11 @@
 """Say in sentences why a lane ranking came out as it did."""
-from .money import format_usd
+from .money import readable_usd
 from .report import percent
 from .sensitivity import best_by_late_cost, safe_range
 
 
 def usd(cents):
-    return "$" + format_usd(round(cents))
+    return "$" + readable_usd(round(cents))
 
 
 def _surcharge(option):

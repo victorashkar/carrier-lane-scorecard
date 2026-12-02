@@ -24,6 +24,13 @@ def format_usd(cents):
     return f"{sign}{cents // 100}.{cents % 100:02d}"
 
 
+def readable_usd(cents):
+    """1234567 -> '12,345.67', for pages people read rather than files they import."""
+    sign = "-" if cents < 0 else ""
+    cents = abs(cents)
+    return f"{sign}{cents // 100:,}.{cents % 100:02d}"
+
+
 def divide_half_up(numerator, denominator):
     """Integer division that rounds halves up. For non-negative numerators."""
     return (2 * numerator + denominator) // (2 * denominator)

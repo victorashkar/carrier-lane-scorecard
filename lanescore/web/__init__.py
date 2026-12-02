@@ -2,7 +2,7 @@
 from flask import Flask, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
-from ..money import format_usd
+from ..money import readable_usd
 from ..report import DATA_NOTE, percent
 from ..workspace import Workspace
 from . import (audit_page, award_page, data_page, kpi_page, lane_page, quote_page,
@@ -24,7 +24,7 @@ def create_app(folder="data"):
     for module in (audit_page, award_page, data_page, kpi_page, lane_page, quote_page,
                    scorecard_page, stops_page):
         app.register_blueprint(module.pages)
-    app.jinja_env.filters.update(usd=format_usd, percent=percent)
+    app.jinja_env.filters.update(usd=readable_usd, percent=percent)
 
     @app.context_processor
     def layout():

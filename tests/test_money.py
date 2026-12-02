@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.money import divide_half_up, format_usd, to_cents
+from lanescore.money import divide_half_up, format_usd, readable_usd, to_cents
 
 
 class MoneyTests(unittest.TestCase):
@@ -17,6 +17,11 @@ class MoneyTests(unittest.TestCase):
         for cents in (0, 5, 99, 100, 123456):
             self.assertEqual(to_cents(format_usd(cents)), cents)
         self.assertEqual(format_usd(-5), "-0.05")
+
+    def test_readable_amounts_group_thousands(self):
+        self.assertEqual(readable_usd(410822491), "4,108,224.91")
+        self.assertEqual(readable_usd(-99999), "-999.99")
+        self.assertEqual(readable_usd(-123456), "-1,234.56")
 
     def test_half_rounds_up(self):
         self.assertEqual(divide_half_up(5, 10), 1)
