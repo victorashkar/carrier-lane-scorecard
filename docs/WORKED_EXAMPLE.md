@@ -1,7 +1,7 @@
 # Worked example
 
 Four made-up shipments on one lane, small enough to check with a calculator. The
-files are in `docs/worked_example/`; upload all seven on the Data page, or run
+files are in `docs/worked_example/`; upload all nine on the Data page, or run
 `python3 -m lanescore load --data docs/worked_example` (this also writes a
 database there). The data is synthetic. `tests/test_worked_example.py` checks
 every figure below.
@@ -142,3 +142,37 @@ The 110 is 50 more than the lane-by-lane 60; that is the price of A's single tru
 to A, 60, so 50 saved. With two for B instead: L1 and L3 to B, L2 to A,
 10 + 60 + 30 = 100, so 10 saved. Adding capacity at A is worth up to 50 a week; at B
 only 10.
+
+## 8. A discount offer instead of A1's own tariff
+
+A1 offers another kind of contract: 70 % off a base tariff by freight class, but
+never less than 60 for the linehaul (the absolute minimum). The base tariff, USD per
+100 lb, with a minimum charge of 150:
+
+| class | from 0 lb | from 500 lb | from 1000 lb |
+|---|---|---|---|
+| 65 | 100 | 80 | 60 |
+| 70 | 110 | 85 | 65 |
+| 250 | 320 | 240 | 180 |
+
+The class comes from density, pounds per cubic foot:
+
+| shipment | density | class | gross charge | after 70 % off | own tariff linehaul |
+|---|---|---|---|---|---|
+| S1 | 480 / 20 = 24 | 65 (22.5 to 30) | as 500 lb: 5 x 80 = 400 | **120.00** | 150.00 |
+| S2 | 200 / 60 = 3.3 | 250 (2 to 4) | 2 x 320 = 640 | **192.00** | 180.00 |
+| S3 | 1200 / 50 = 24 | 65 | 12 x 60 = 720 | **216.00** | 288.00 |
+| S4 | 100 / 5 = 20 | 70 (15 to 22.5) | 1 x 110 = 110, raised to 150 | 45, raised to **60.00** | 65.00 |
+
+The offer costs 588.00 against 683.00, so it saves 95.00 on these four. It is dearer
+only for S2, the light, bulky one: A1's own tariff bills it as 600 lb at a low rate,
+the class tariff as 200 lb at a very high one.
+
+**Break-even discount.** At a discount d the offer costs
+(1 - d) x (400 + 640 + 720) + 60, as long as S4 stays at the minimum (d of 60 % or
+more). That equals 683 when 1 - d = 623 / 1760, so d = **64.60 %**. Rounded to whole
+cents per shipment, 64.60 % gives 683.04, a little over, and the program reports the
+next basis point, **64.61 %**. A1 offers 70 %, comfortably more.
+
+Fuel would be the same percentage of the linehaul under both contracts, so it does not
+change which one is cheaper.

@@ -8,8 +8,10 @@ from lanescore.award import LaneDemand, by_regret, cheapest, lane_by_lane
 from lanescore.award_explain import capacity_value
 from lanescore.compare import compare_all
 from lanescore.explain import chance_of_gap
+from lanescore.class_tariff import read_offers
 from lanescore.kpi import on_time
 from lanescore.load import load_directory
+from lanescore.offer_compare import break_even_discount, compare_offer, offer_total
 from lanescore.rating import quote_shipment
 from lanescore.reliability import LateRates
 from lanescore.sensitivity import best_by_late_cost
@@ -101,6 +103,18 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual([best.shipments[("X", lane)] for lane in ("L1", "L2", "L3")],
                          [{"B": 1}, {"C": 1}, {"A": 1}])
         self.assertEqual(capacity_value(lanes, limits, 0.0, 1.0), {"A": 50, "B": 10})
+
+    def test_discount_offer(self):
+        base, offers = read_offers(self.db)
+        shipments = self.db.execute("SELECT * FROM shipments ORDER BY shipment_id").fetchall()
+        result = compare_offer(shipments, self.book, base, offers["A1"])
+        self.assertEqual([(p.offer.density_class, p.offer.gross_cents, p.offer.linehaul_cents,
+                           p.tariff_cents) for p in result.priced], [
+            ("65", 40000, 12000, 15000), ("250", 64000, 19200, 18000),
+            ("65", 72000, 21600, 28800), ("70", 15000, 6000, 6500)])
+        self.assertEqual((result.offer_cents, result.tariff_cents), (58800, 68300))
+        self.assertEqual(offer_total(result, 6460), 68304)
+        self.assertEqual(break_even_discount(result), 6461)
 
 
 if __name__ == "__main__":
