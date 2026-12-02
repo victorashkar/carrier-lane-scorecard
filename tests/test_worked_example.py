@@ -8,9 +8,11 @@ from lanescore.award import LaneDemand, by_regret, cheapest, lane_by_lane
 from lanescore.award_explain import capacity_value
 from lanescore.compare import compare_all
 from lanescore.explain import chance_of_gap
+from lanescore.acceptance import AcceptanceRates
 from lanescore.claims import by_carrier, claim_items
 from lanescore.class_tariff import read_offers
 from lanescore.kpi import on_time
+from lanescore.lane_guides import lane_guides
 from lanescore.load import load_directory
 from lanescore.offer_compare import break_even_discount, compare_offer, offer_total
 from lanescore.rating import quote_shipment
@@ -127,6 +129,20 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual((result.offer_cents, result.tariff_cents), (58800, 68300))
         self.assertEqual(offer_total(result, 6460), 68304)
         self.assertEqual(break_even_discount(result), 6461)
+
+    def test_tender_acceptance(self):
+        acceptance = AcceptanceRates(self.db, AS_OF)
+        self.assertAlmostEqual(acceptance.rate("A1", "CHI", "DAL"), 0.5850, places=4)
+        self.assertAlmostEqual(acceptance.rate("B1", "CHI", "DAL"), 0.7685, places=4)
+        lanes = compare_all(self.db, self.book, LateRates(self.db, AS_OF),
+                            calendar_from(self.db), as_of=AS_OF)
+        guide, = lane_guides(lanes, acceptance, 4000, 3000)
+        self.assertAlmostEqual(guide.usual.spot_cents, 32407, places=0)
+        self.assertEqual([c.carrier_id for c in guide.usual.order], ["A1", "B1"])
+        self.assertEqual([c.carrier_id for c in guide.best.order], ["B1", "A1"])
+        self.assertIn("$317.66 a load, against $304.69 for B1", guide.reason)
+        self.assertAlmostEqual(guide.usual.expected_cost_cents(), 27798, places=0)
+        self.assertAlmostEqual(guide.best.expected_cost_cents(), 27215, places=0)
 
 
 if __name__ == "__main__":

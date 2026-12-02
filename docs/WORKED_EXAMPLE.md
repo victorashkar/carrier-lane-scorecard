@@ -1,7 +1,7 @@
 # Worked example
 
 Four made-up shipments on one lane, small enough to check with a calculator. The
-files are in `docs/worked_example/`; upload all ten on the Data page, or run
+files are in `docs/worked_example/`; upload all eleven on the Data page, or run
 `python3 -m lanescore load --data docs/worked_example` (this also writes a
 database there). The data is synthetic. `tests/test_worked_example.py` checks
 every figure below.
@@ -188,3 +188,31 @@ next basis point, **64.61 %**. A1 offers 70 %, comfortably more.
 
 Fuel would be the same percentage of the linehaul under both contracts, so it does not
 change which one is cheaper.
+
+## 9. When the first choice refuses loads
+
+`tenders.csv` says A1 was offered four loads and took two; B1 was offered two and
+took both. Blended as in step 3, as if 10 more tenders had been seen:
+
+- All carriers: 4 of 6 = 66.67 %.
+- A1 everywhere: (2 + 10 x 0.6667) / (4 + 10) = 61.90 %. On the lane:
+  (2 + 10 x 0.6190) / 14 = **58.50 %**.
+- B1 everywhere: (2 + 6.667) / 12 = 72.22 %. On the lane: (2 + 7.222) / 12 = **76.85 %**.
+
+A refused tender costs 40 here, and a load nobody takes goes to the spot market at
+30 % above the lowest risk cost: 249.28 x 1.3 = 324.07.
+
+Ranked by risk cost, A1 is asked first. Counting refusals, each carrier costs its
+risk cost plus 40 divided by its acceptance:
+
+- A1: 249.28 + 40 / 0.5850 = **317.66**
+- B1: 252.64 + 40 / 0.7685 = **304.69**, so B1 is asked first.
+
+What a load costs on average, A1 first: A1 takes 58.50 % at 249.28 (145.84) and
+refuses 41.50 % (16.60). B1 then takes 41.50 % x 76.85 % = 31.89 % at 252.64 (80.57)
+and refuses 9.61 % (3.84). The last 9.61 % goes to spot (31.13). Total **277.98**.
+
+B1 first: 76.85 % at 252.64 (194.16), refusals 23.15 % (9.26), A1 takes 23.15 % x
+58.50 % = 13.54 % (33.76), refusals 9.61 % (3.84), spot 9.61 % (31.13). Total
+**272.15**, 5.83 a load less. The share that ends on the spot market is the same
+either way, because it is the chance that both refuse.

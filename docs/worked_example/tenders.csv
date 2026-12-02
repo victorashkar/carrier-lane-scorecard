@@ -1,0 +1,7 @@
+carrier_id,origin,dest,tender_date,accepted
+A1,CHI,DAL,2025-03-03,no
+A1,CHI,DAL,2025-03-03,no
+A1,CHI,DAL,2025-03-03,yes
+A1,CHI,DAL,2025-03-03,yes
+B1,CHI,DAL,2025-03-03,yes
+B1,CHI,DAL,2025-03-03,yes
