@@ -8,6 +8,11 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 
+def format_diesel(mills):
+    """3859 -> '3.859'"""
+    return f"{mills // 1000}.{mills % 1000:03d}"
+
+
 @dataclass(frozen=True)
 class FuelSchedule:
     base_diesel_mills: int  # tenths of a cent per gallon

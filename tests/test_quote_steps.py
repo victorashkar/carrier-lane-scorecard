@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from lanescore.quote_steps import quote_steps
 from lanescore.rating import NoPrice, RateBreak, Tariff
@@ -32,6 +33,14 @@ class QuoteStepTests(unittest.TestCase):
 
     def test_exact_break_declares_nothing_extra(self):
         self.assertNotIn("declared", quote_steps(tariff(), 500, 1)[1].working)
+
+    def test_fuel_says_where_its_rate_came_from(self):
+        self.assertIn("fixed rate", quote_steps(tariff(), 500, 1)[2].working)
+        weekly = replace(tariff(), fuel_bp=2025, diesel=("2025-03-03", 3859))
+        fuel = quote_steps(weekly, 500, 1)[2]
+        self.assertEqual(fuel.working, "20.25 % of 150.00; the fuel table's rate for diesel "
+                                       "at 3.859 USD in the week of 2025-03-03")
+        self.assertEqual(fuel.result, "30.38")  # 30.375, half up
 
     def test_service_without_a_price(self):
         with self.assertRaises(NoPrice):

@@ -1,6 +1,7 @@
 """Write out a price the way one would check an invoice by hand."""
 from dataclasses import dataclass
 
+from .fuel import format_diesel
 from .money import format_usd
 from .rating import quote, rate_at_each_break
 
@@ -42,10 +43,14 @@ def quote_steps(tariff, weight_lb, volume_ft3, accessorial_codes=()):
     if cents < tariff.min_charge_cents:
         steps.append(Step("Minimum charge", f"{format_usd(cents)} is below the minimum",
                           format_usd(tariff.min_charge_cents)))
-    steps.append(Step(
-        "Fuel surcharge",
-        f"{format_usd(tariff.fuel_bp)} % of {format_usd(priced.linehaul_cents)}",
-        format_usd(priced.fuel_cents)))
+    fuel = f"{format_usd(tariff.fuel_bp)} % of {format_usd(priced.linehaul_cents)}"
+    if tariff.diesel:
+        week, mills = tariff.diesel
+        fuel += (f"; the fuel table's rate for diesel at {format_diesel(mills)} USD "
+                 f"in the week of {week}")
+    else:
+        fuel += "; the carrier's fixed rate"
+    steps.append(Step("Fuel surcharge", fuel, format_usd(priced.fuel_cents)))
     steps += [Step(code.capitalize(), "fixed fee", format_usd(tariff.accessorials[code]))
               for code in accessorial_codes]
     steps.append(Step("Total", "", format_usd(priced.total_cents)))
