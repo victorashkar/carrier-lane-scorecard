@@ -73,7 +73,9 @@ class CarrierClaim:
 
     @property
     def first_deadline(self):
-        return min((i.deadline for i in self.items if i.deadline), default=None)
+        """The earliest deadline; None when a bill has none and should be filed now."""
+        deadlines = [i.deadline for i in self.items]
+        return None if None in deadlines else min(deadlines, default=None)
 
 
 def by_carrier(items):

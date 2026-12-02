@@ -29,6 +29,11 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual((second.carrier_id, second.claim_cents, second.first_deadline),
                          ("C2", 5000, None))
 
+    def test_a_bill_without_delivery_date_makes_the_claim_urgent(self):
+        findings = FINDINGS + [Finding("I6", "S8", "C1", "NO_SHIPMENT", 4000, 0)]
+        first = by_carrier(claim_items(findings, DELIVERED, "2025-08-31", 180))[0]
+        self.assertEqual((first.claim_cents, first.first_deadline), (27000, None))
+
     def test_the_deadline_day_itself_is_still_in_time(self):
         item, = [i for i in claim_items(FINDINGS, DELIVERED, "2025-09-01", 180)
                  if i.finding.invoice_id == "I1"]
