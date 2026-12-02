@@ -53,9 +53,12 @@
 <section>
   <h2>Upload CSV files</h2>
   <p>Choose one or more files. They must have the names and columns listed here; files you leave out
-    stay as they are. If a file cannot be read, nothing changes.</p>
+    stay as they are. If a file cannot be read, nothing changes. To add a month to the loaded year, tick the box: the rows
+    go below the loaded ones, rows that are already there are rejected as duplicates, and line numbers in the list of rejected
+    rows count from the top of the combined file.</p>
   <form method="post" action="{{ url_for('data.upload') }}" enctype="multipart/form-data">
     <label>CSV files <input type="file" name="files" multiple accept=".csv"></label>
+    <label><span><input type="checkbox" name="add"> Add the rows to the loaded files</span></label>
     <button>Upload</button>
   </form>
   <table>

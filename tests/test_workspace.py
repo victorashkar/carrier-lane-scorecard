@@ -28,6 +28,25 @@ class WorkspaceTests(unittest.TestCase):
         before.pop("holidays")
         self.assertEqual(after, before)
 
+    def test_added_rows_go_below_the_loaded_ones(self):
+        self.workspace.load_sample(300, 7)
+        lines = (self.workspace.folder / "shipments.csv").read_text().splitlines()
+        new = [lines[1].replace("S000001", "S900001"), lines[2]]  # one new, one loaded
+        self.workspace.load_uploads(
+            {"shipments.csv": ("\ufeff" + lines[0] + "\r\n" + "\r\n".join(new)).encode()},
+            add=True)
+        self.assertEqual(self.workspace.row_counts()["shipments"], 301)
+        last = self.workspace.rejects()[-1]
+        self.assertEqual((last.file, last.line), ("shipments.csv", len(lines) + 2))
+        self.assertIn("duplicate", last.reason)
+
+    def test_added_rows_need_the_same_columns(self):
+        self.workspace.load_sample(100, 7)
+        with self.assertRaisesRegex(ValueError, "holidays.csv: the columns differ"):
+            self.workspace.load_uploads({"holidays.csv": b"date\n2025-01-01\n"}, add=True)
+        self.workspace.load_uploads({"holidays.csv": b"day\n2025-02-03"}, add=True)
+        self.assertEqual(self.workspace.row_counts()["holidays"], 7)
+
     def test_failed_upload_keeps_the_old_data(self):
         self.workspace.load_sample(500, 7)
         before = self.workspace.row_counts()

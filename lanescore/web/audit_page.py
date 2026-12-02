@@ -35,7 +35,8 @@ def _findings():
         findings = audit_invoices(connection, TariffBook(connection, FUEL[fuel]), tolerance)
         billed = connection.execute(
             "SELECT COUNT(*), COALESCE(SUM(billed_cents), 0) FROM invoices").fetchone()
-    return {"tolerance": tolerance, "kind": kind, "fuel": fuel, "all": findings, "billed": tuple(billed),
+    return {"tolerance": tolerance, "kind": kind, "fuel": fuel, "all": findings,
+            "billed": tuple(billed),
             "chosen": [f for f in findings if kind in (ALL, f.kind)]}
 
 

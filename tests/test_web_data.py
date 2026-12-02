@@ -54,6 +54,16 @@ class LoadedWorkspaceTests(WebCase):
         self.assertIn('<td>holidays</td><td class="num">1</td>',
                       response.get_data(as_text=True))
 
+    def test_upload_can_add_rows(self):
+        def upload(body, **form):
+            return self.client.post("/data/upload", follow_redirects=True, data={
+                "files": [(io.BytesIO(body), "holidays.csv")], **form}).get_data(as_text=True)
+
+        upload(b"day\n2025-01-01\n")
+        self.assertIn('<td>holidays</td><td class="num">2</td>',
+                      upload(b"day\n2025-07-04\n", add="on"))
+        self.assertIn("the columns differ", upload(b"date\n2025-07-04\n", add="on"))
+
     def test_bad_upload_names_the_problem(self):
         response = self.client.post("/data/upload", data={
             "files": [(io.BytesIO(b"x\n1\n"), "holidays.csv")]})

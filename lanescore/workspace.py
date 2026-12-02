@@ -43,10 +43,12 @@ class Workspace:
             generate(staging, shipments, seed)
             self._install(Path(staging))
 
-    def load_uploads(self, uploads):
+    def load_uploads(self, uploads, add=False):
         """Use new content for some files and keep the current ones for the rest.
 
-        `uploads` maps a file name to its bytes.
+        `uploads` maps a file name to its bytes. With `add`, the rows of an uploaded
+        file are added below those of the loaded file of the same name, so a month
+        can be added to a year; rows already loaded are rejected as duplicates.
         """
         unknown = sorted(set(uploads) - set(INPUT_FILES))
         if unknown:
@@ -57,7 +59,11 @@ class Workspace:
         with tempfile.TemporaryDirectory() as staging:
             staging = Path(staging)
             for name in INPUT_FILES:
-                if name in uploads:
+                current = self.folder / name
+                if name in uploads and add and current.exists():
+                    (staging / name).write_bytes(_rows_added(name, current.read_bytes(),
+                                                             uploads[name]))
+                elif name in uploads:
                     (staging / name).write_bytes(uploads[name])
                 elif (self.folder / name).exists():
                     shutil.copy(self.folder / name, staging / name)
@@ -108,3 +114,18 @@ class Workspace:
         write_csv(folder / REJECTS, ["file", "line", "reason"],
                   [(r.file, r.line, r.reason) for r in rejects])
         return counts, rejects
+
+
+def _rows_added(name, loaded, new):
+    """The loaded CSV with the data rows of `new` below it; both must have the same header."""
+    try:
+        old_header, _, _ = loaded.decode("utf-8-sig").partition("\n")
+        new_header, _, rows = new.decode("utf-8-sig").partition("\n")
+    except UnicodeDecodeError:
+        raise ValueError(f"{name} is not UTF-8 text; save it as CSV UTF-8") from None
+    if new_header.strip() != old_header.strip():
+        raise ValueError(f"{name}: the columns differ from the loaded file "
+                         f"({new_header.strip()} against {old_header.strip()})")
+    if not loaded.endswith(b"\n"):
+        loaded += b"\n"
+    return loaded + rows.encode("utf-8")

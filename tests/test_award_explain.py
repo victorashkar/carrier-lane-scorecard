@@ -18,7 +18,8 @@ class LaneRowTests(unittest.TestCase):
         lane = [LaneDemand("X", "Y", 20, {"A": 100, "B": 350})]
         row, = lane_rows(lane_by_lane(lane, 0.25), lane, {}, 0.25)
         self.assertEqual(row.split, {"A": 15, "B": 5})
-        self.assertEqual(row.reason, "25% is kept for a second carrier; 5 went to B at $2.50 more each")
+        self.assertEqual(row.reason,
+                         "25% is kept for a second carrier; 5 went to B at $2.50 more each")
 
     def test_lane_with_one_carrier_cannot_keep_a_share(self):
         lane = [LaneDemand("X", "Y", 9, {"A": 100})]

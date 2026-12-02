@@ -39,7 +39,7 @@ def load_sample():
 def upload():
     files = {f.filename: f.read() for f in request.files.getlist("files") if f.filename}
     try:
-        current_app.config["WORKSPACE"].load_uploads(files)
+        current_app.config["WORKSPACE"].load_uploads(files, add=request.form.get("add") == "on")
     except ValueError as error:
         return _page(error), 400
     return redirect(url_for("data.index"))
