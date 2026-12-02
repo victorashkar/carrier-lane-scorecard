@@ -5,21 +5,20 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
-   filing deadline.
-2. Tender acceptance: a first choice that refuses loads is not a first choice.
-3. Delivery time windows, and moving stops between routes after the savings step.
-4. Award by weight or truckloads instead of shipments, with capacity per lane.
-5. A page with the benchmark results.
-6. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
+1. Tender acceptance: a first choice that refuses loads is not a first choice.
+2. Delivery time windows, and moving stops between routes after the savings step.
+3. Award by weight or truckloads instead of shipments, with capacity per lane.
+4. A page with the benchmark results.
+5. Use an accepted discount offer as the carrier's tariff in ranking, award and audit,
    and give the base tariff dates.
 
 ## Known weak points
 
 - The award counts shipments, not weight, and capacity is one number per week with no
   season; a carrier's capacity on one lane is not limited separately.
-- The audit replays causes one at a time; two mistakes on one bill stay unexplained.
-- Naming causes made the audit about four times slower (0.40 s for 11,914 invoices).
+- A bill with only a total is explained by replaying one mistake at a time; two
+  mistakes on such a bill stay unexplained. Bills with lines do not have this problem.
+- Claims count the filing window from delivery; there is no invoice date.
 - The control chart assumes independent shipments; a storm breaks that. It finds only
   about a third of rises from 20 % to 30 % late within six months.
 - Apart from one carrier that gets worse in July, the generator has no trend or season,
@@ -51,3 +50,5 @@ matters. Finished items move to the bottom.
 - Freight class from density, discount offers off a base tariff with an absolute
   minimum and FAK, compared with the carrier's own tariff by class, with the
   break-even discount
+- Invoice lines checked against the tariff's linehaul, fuel and fees; claims per
+  carrier with a filing deadline and a claim file

@@ -29,11 +29,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 Press "Load sample" on the Data page to start. The server listens on this computer only
 and has no accounts; it is a single-user tool. Files are kept in the folder `data/`.
-Five files are optional: `capacity.csv` (shipments a week per carrier, for the Award
+Six files are optional: `capacity.csv` (shipments a week per carrier, for the Award
 page), `fuel_schedules.csv` with `diesel_prices.csv` (fuel surcharge by the week's
-diesel price instead of a fixed percentage), and `base_rates.csv` with `discounts.csv`
+diesel price instead of a fixed percentage), `base_rates.csv` with `discounts.csv`
 (a base tariff by freight class and each carrier's discount off it, for the Offers
-page). An upload can replace a file or add its rows below the loaded ones.
+page), and `invoice_lines.csv` (the linehaul, fuel and fee lines of each bill). An upload can replace a file or add its rows below the loaded ones.
 
 The same calculations on the command line, without Flask:
 
@@ -91,7 +91,7 @@ On this lane C1 was late 15 of 52 times and C5 15 of 58. If both were equally pu
 | Award | all lanes at once within carrier capacity: three methods, load per carrier, reason per lane |
 | Quote | price one shipment with every carrier and show each step, also under each discount offer |
 | Offers | a carrier's discount offer against its own tariff by freight class; the terms can be changed |
-| Invoice audit | wrong bills, their likely cause, and the amount to claim from each carrier |
+| Invoice audit | wrong bills and their cause, line by line where bills list charges; claims per carrier with the date to file them by |
 | Scorecard | one weighted score per carrier; the weights can be changed |
 | Stops | routes for one day on a map, compared with driving to the nearest stop |
 
@@ -119,7 +119,7 @@ flowchart LR
     C --> E[sensitivity.py, explain.py<br>break-even and reasons]
     C --> AW[award.py + flow.py<br>all lanes within capacity]
     AW --> O
-    T --> A[audit.py, billing_error.py]
+    T --> A[audit.py, invoice_lines.py<br>billing_error.py, claims.py]
     K --> S[scorecard.py]
     A --> S
     C --> S
@@ -141,9 +141,9 @@ cost among the carriers that were not excluded.
 Python 3.9.6, Darwin arm64
 
 Speed (12,000 shipments, seed 101)
-  load CSV to SQLite       28768 rows in 0.13 s
-  compare carriers         40 lanes, 202 carrier-lane pairs in 0.67 s
-  audit invoices           11914 invoices in 0.39 s
+  load CSV to SQLite       55496 rows in 0.22 s
+  compare carriers         40 lanes, 202 carrier-lane pairs in 0.69 s
+  audit invoices           11914 invoices in 0.30 s
 
 Late-rate error in percentage points, mean of 5 seeds
   prior weight        0       2       5      10      20
@@ -185,18 +185,24 @@ Invoice audit at $1.00 tolerance, total of 5 seeds x 4,000 shipments
   fuel by fixed rate: 955 planted errors, 6327 flagged, 954 of them planted; precision 15.1%, recall 99.9%
 
 Likely cause of wrong invoices, same data
-  FUEL         210 flagged, 210 given a cause, 210 of them the planted one
-  FIRST_BREAK  138 flagged, 138 given a cause, 138 of them the planted one
-  EXTRA_FEE    215 flagged, 215 given a cause, 215 of them the planted one
-  TYPO         205 flagged, 205 given a cause, 199 of them the planted one
+  from the total only
+    FUEL         210 flagged, 210 given a cause, 210 of them the planted one
+    FIRST_BREAK  138 flagged, 138 given a cause, 138 of them the planted one
+    EXTRA_FEE    215 flagged, 215 given a cause, 215 of them the planted one
+    TYPO         205 flagged, 205 given a cause, 199 of them the planted one
+  from the bill's lines
+    FUEL         210 flagged, 210 given a cause, 210 of them the planted one
+    FIRST_BREAK  138 flagged, 138 given a cause, 138 of them the planted one
+    EXTRA_FEE    215 flagged, 215 given a cause, 215 of them the planted one
+    TYPO         205 flagged, 205 given a cause, 205 of them the planted one
 
 Awarding all lanes within capacity, 12,000 shipments, mean of 5 seeds
   capacity  kept for   lane by lane    limits   regret above   unassigned   cheapest
             2nd        over limits     cost     cheapest       regret/cheapest  takes
-      100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      8 ms
-      100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     16 ms
+      100%       0%            31.3%  $   5.02  $       0.94        20.4 /  0.0      9 ms
+      100%      10%            28.5%  $   4.50  $       1.07        72.2 /  0.0     17 ms
        90%       0%            35.0%  $   6.67  $       0.42       269.8 /  0.0      9 ms
-       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     18 ms
+       90%      10%            32.3%  $   6.07  $       1.10       284.8 /  0.0     19 ms
   Costs are USD per shipment. Unassigned shipments found no carrier with room.
 
 Discount offers (66 % to 72 % off the base tariff) against each carrier's own
@@ -242,7 +248,9 @@ What this shows:
 - Auditing with each carrier's fuel table finds every planted error and nothing else.
   Auditing the same invoices with one fixed fuel rate per carrier flags 6.6 times as
   many, 85 % of them correct bills. The causes are the ones the program knows, so naming
-  them is easy here; 6 of 205 typing errors happened to equal a wrong fuel rate.
+  them from the total alone is easy here; still, 6 of 205 typing errors happened to
+  equal a wrong fuel rate. Reading the bill's lines named all 205 correctly, and it
+  names two mistakes on one bill, which replaying one mistake at a time cannot.
 - With the sample capacity, giving every lane to its best carrier would put 31 % of all
   shipments on carriers that have no room for them. Keeping every limit costs $4.50 to
   $6.70 per shipment. The regret rule is within about $1 of the cheapest award but leaves
@@ -256,6 +264,8 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 
 ## Limitations
 
+- The filing window for claims is the user's to set and counts from delivery; real
+  contracts may count from the invoice date, which the data does not have.
 - Synthetic data has tidy causes. Real tariffs, delays and invoices are messier, so the
   accuracy figures say the method works on this model, not that it would reach them
   elsewhere.

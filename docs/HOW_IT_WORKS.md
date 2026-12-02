@@ -209,18 +209,37 @@ The award reuses the period's own shipments, so it assumes next period looks lik
 last one. It does not know that a carrier given more freight may get worse, and it
 treats a shipment as the unit, whatever its weight.
 
-## Invoice audit (`audit.py`, `billing_error.py`)
+## Invoice audit (`audit.py`, `invoice_lines.py`, `billing_error.py`, `claims.py`)
 
 Each bill is priced again from the tariff. Differences up to a tolerance are accepted,
 since chasing cents costs more than it returns. Duplicates, bills from the wrong
 carrier and bills for unknown shipments are not owed at all. A bill without a tariff
 cannot be checked and is listed apart from the amounts to claim.
 
-To name a likely cause, the program makes each known mistake on purpose: forget the
-weight break, use last period's tariff, use another fuel rate, add a fee. If one gives
-the billed amount to the cent, that is the likely cause. Two mistakes can give the
-same amount, so it is a question to ask and not a proof. A wrong fuel rate is
-looked for in quarter points either side of the rate the fuel table gives.
+Most carriers list the charges on a bill: linehaul, fuel and each fee
+(`invoice_lines.py`). Then each line is compared with what the tariff gives for it,
+and the cause is plain: "FUEL 3.00 too high", "RESIDENTIAL billed but not owed", or
+lines that do not add up to the total, which points to a typing error. Two mistakes
+on one bill both show.
+
+A bill that gives only a total needs a guess. The program makes each known mistake on
+purpose: forget the weight break, use last period's tariff, use another fuel rate,
+add a fee. If one gives the billed amount to the cent, that is the likely cause. Two
+mistakes can give the same amount, so it is a question to ask and not a proof. A
+wrong fuel rate is looked for in quarter points either side of the rate the fuel
+table gives.
+
+| cause from | finds | use it when |
+|---|---|---|
+| the bill's lines | every wrong line, several per bill | the carrier sends itemised bills |
+| replaying mistakes | one known mistake that gives the total | only totals are available |
+
+**Claims** (`claims.py`). Money billed but not owed is only recovered if the claim
+reaches the carrier in time. The contract or the carrier's rules set a filing window;
+here it counts from the delivery date, 180 days unless the user sets another. Each
+carrier gets a claim file with its bills, the most urgent first. A bill for a shipment
+that is not in the data has no delivery date and should be filed at once. Bills past
+their deadline are shown as lost, so that the next audit runs sooner.
 
 ## Scorecard (`scorecard.py`)
 
