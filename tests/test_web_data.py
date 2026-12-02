@@ -14,6 +14,12 @@ class EmptyWorkspaceTests(WebCase):
         self.assertIn("synthetic", self.page("/data/"))
         self.assertIn("synthetic", self.page("/nothing-here", status=404))
 
+    def test_optional_files_are_marked(self):
+        text = self.page("/data/")
+        for name in ("capacity.csv", "fuel_schedules.csv", "diesel_prices.csv"):
+            self.assertIn(f"<td>{name} (optional)</td>", text)
+        self.assertIn("<td>rates.csv</td>", text)
+
     def test_upload_without_files_gets_a_message(self):
         response = self.client.post("/data/upload")
         self.assertEqual(response.status_code, 400)

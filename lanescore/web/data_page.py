@@ -1,7 +1,7 @@
 """Load the sample or the user's own CSV files, and show what was rejected."""
 from flask import Blueprint, current_app, redirect, render_template, request, send_file, url_for
 
-from ..load import FILES
+from ..load import FILES, OPTIONAL
 from ..workspace import INPUT_FILES, REJECTS, STOPS
 from .inputs import InputError, whole_number
 
@@ -20,7 +20,7 @@ def _page(error=None):
     workspace = current_app.config["WORKSPACE"]
     loaded = workspace.has_data()
     return render_template(
-        "data.html", error=error, columns=COLUMNS, rejects_shown=REJECTS_SHOWN,
+        "data.html", error=error, columns=COLUMNS, optional=OPTIONAL, rejects_shown=REJECTS_SHOWN,
         counts=workspace.row_counts() if loaded else None, rejects=workspace.rejects())
 
 
