@@ -36,6 +36,7 @@ class LateRates:
     def __init__(self, connection, as_of, prior_weight=10):
         self.prior_weight = prior_weight
         by_lane, by_carrier = defaultdict(_History), defaultdict(_History)
+        counted = defaultdict(_History)  # the same as by_lane, each shipment counted once
         total = _History()
         query = f"""
             SELECT carrier_id, origin, dest, promised_date,
@@ -46,9 +47,11 @@ class LateRates:
         for row in connection.execute(query, {"as_of": as_of}):
             weight = self.weight(row["promised_date"], as_of)
             by_lane[row["carrier_id"], row["origin"], row["dest"]].add(row, weight)
+            counted[row["carrier_id"], row["origin"], row["dest"]].add(row, 1)
             by_carrier[row["carrier_id"]].add(row, weight)
             total.add(row, weight)
         self._lane = {key: (h.late, h.due) for key, h in by_lane.items()}
+        self._counted = {key: (int(h.late), int(h.due)) for key, h in counted.items()}
         # With no history at all, assume late half of the time rather than never.
         self.overall = total.late / total.due if total.due else 0.5
         self.overall_days_when_late = total.late_days / total.delayed if total.delayed else 1.0
@@ -77,8 +80,12 @@ class LateRates:
         return self._carrier.get(carrier_id, self.overall)
 
     def history(self, carrier_id, origin, dest):
-        """(late, due) counts seen on the lane."""
+        """(late, due) on the lane as the estimate counts them, weighted if it weights."""
         return self._lane.get((carrier_id, origin, dest), (0, 0))
+
+    def record(self, carrier_id, origin, dest):
+        """(late, due) shipments on the lane, each counted once."""
+        return self._counted.get((carrier_id, origin, dest), (0, 0))
 
     def late_rate(self, carrier_id, origin, dest):
         late, due = self.history(carrier_id, origin, dest)

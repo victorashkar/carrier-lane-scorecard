@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from flask import Blueprint, render_template, request
 
 from ..compare import Settings, compare_all
-from ..explain import explain_lane, usd
+from ..explain import chance_of_gap, explain_lane, usd
 from ..kpi import latest_date
 from ..reliability import METHODS
 from ..report import GUIDE_HEADER, routing_guide
@@ -81,6 +81,7 @@ def lane(origin, dest):
     return render_template(
         "lane.html", c=comparison, lane=chosen,
         reasons=explain_lane(chosen, comparison.settings.late_cost_cents),
+        chances={o.carrier_id: chance_of_gap(chosen.best, o) for o in chosen.options[1:]},
         bars=stacked_bars("Risk cost per shipment", ("average freight", "cost of being late"), [
             (o.carrier_id, o.average_freight_cents,
              o.risk_cost_cents - o.average_freight_cents) for o in chosen.options], usd),

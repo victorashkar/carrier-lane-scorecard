@@ -2,6 +2,9 @@
 from .money import readable_usd
 from .report import percent
 from .sensitivity import best_by_late_cost, safe_range
+from .stats import fisher_exact
+
+CHANCE_LEVEL = 0.05  # below this, a gap in late rates is called real
 
 
 def usd(cents):
@@ -37,11 +40,34 @@ def explain_lane(lane, late_cost_cents):
             f"The second choice, {second.carrier_id}, costs "
             f"{usd(second.risk_cost_cents - best.risk_cost_cents)} more per shipment.")
         sentences.append(_limits(lane, late_cost_cents))
+        sentences.append(_same_punctuality(best, second))
     if lane.basket < lane.shipments:
         sentences.append(
             f"{lane.shipments - lane.basket} of {lane.shipments} shipments are left out of the "
             f"comparison, because not every ranked carrier can price them.")
     return sentences
+
+
+def chance_of_gap(first, other):
+    """Fisher's p for the two lane records, or None if either has no due shipment."""
+    if not first.record[1] or not other.record[1]:
+        return None
+    return fisher_exact(*first.record, *other.record)
+
+
+def _same_punctuality(best, second):
+    chance = chance_of_gap(best, second)
+    if chance is None:
+        return "One of them has no due shipment on this lane, so their records cannot be compared."
+    (late_a, due_a), (late_b, due_b) = best.record, second.record
+    verdict = ("so the difference is probably real" if chance < CHANCE_LEVEL else
+               "so this lane's own record cannot tell them apart and the estimates lean on "
+               "each carrier's record on all lanes")
+    return (f"On this lane {best.carrier_id} was late {late_a} of {due_a} times and "
+            f"{second.carrier_id} {late_b} of {due_b}. If both were equally punctual, a gap "
+            f"at least this large would come up by chance "
+            f"{'less than 0.1%' if chance < 0.001 else percent(chance)} of the time, "
+            f"{verdict}.")
 
 
 def _limits(lane, late_cost_cents):

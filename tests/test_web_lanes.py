@@ -17,6 +17,8 @@ class LanePageTests(WebCase):
     def test_detail_explains_and_draws(self):
         text = self.page("/lanes/CHI/DAL")
         self.assertIn("has the lowest risk cost", text)
+        self.assertIn("would come up by chance", text)
+        self.assertRegex(text, r"\d+ of \d+</td>\s*<td class=\"num\">\d+\.\d%</td>")
         self.assertEqual(text.count("<svg"), 2)
 
     def test_late_cost_changes_the_export(self):
@@ -36,6 +38,8 @@ class LanePageTests(WebCase):
 
         blended, cautious = rate("blended"), rate("cautious")
         self.assertGreater(sum(cautious.values()), sum(blended.values()))
+        self.assertNotEqual(rate("recent"), blended)
+        self.assertIn("<option selected>recent</option>", self.page("/lanes/", method="recent"))
         self.assertIn("Late rate: &#39;bold&#39;", self.page("/lanes/", status=400, method="bold"))
 
     def test_wrong_input_names_the_field(self):

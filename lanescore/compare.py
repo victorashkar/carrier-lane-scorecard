@@ -28,6 +28,7 @@ class Option:
     risk_cost_cents: float
     per_day_cost_cents: float = 0.0  # the part of risk cost that grows with days late
     days_when_late: float = 1.0
+    record: tuple = (0, 0)  # (late, due) shipments on this lane
 
     @property
     def cost_before_flat_cents(self):
@@ -101,7 +102,8 @@ def compare_lane(shipments, book, late_rates, calendar, origin, dest, settings=S
             per_day = late_rate * days * settings.cost_per_day_cents
             options.append(Option(
                 carrier_id, freight, late_rate,
-                freight + late_rate * settings.late_cost_cents + per_day, per_day, days))
+                freight + late_rate * settings.late_cost_cents + per_day, per_day, days,
+                late_rates.record(carrier_id, origin, dest)))
     options.sort(key=lambda option: (option.risk_cost_cents, option.carrier_id))
     return LaneComparison(origin, dest, len(shipments), len(basket), tuple(options), excluded)
 

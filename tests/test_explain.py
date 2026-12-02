@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from lanescore.compare import LaneComparison, Option
 from lanescore.explain import explain_lane
@@ -23,7 +24,20 @@ class ExplainTests(unittest.TestCase):
             "The second choice, C1, costs $40.00 more per shipment.",
             "It stays the first choice while a late delivery costs more than $50.00; the cost used "
             "here is $150.00.",
+            "One of them has no due shipment on this lane, so their records cannot be compared.",
         ])
+
+    def test_whether_the_gap_in_late_rates_could_be_chance(self):
+        # 3 of 4 against 1 of 4: p = 34 / 70 = 48.6 % (see test_stats).
+        close = lane(replace(DEAR_PUNCTUAL, record=(1, 4)), replace(CHEAP_LATE, record=(3, 4)))
+        self.assertIn("C2 was late 1 of 4 times and C1 3 of 4. If both were equally punctual, "
+                      "a gap at least this large would come up by chance 48.6% of the time, so "
+                      "this lane's own record cannot tell them apart",
+                      explain_lane(close, 15000)[4])
+        clear = lane(replace(DEAR_PUNCTUAL, record=(5, 100)),
+                     replace(CHEAP_LATE, record=(30, 100)))
+        self.assertIn("less than 0.1% of the time, so the difference is probably real",
+                      explain_lane(clear, 15000)[4])
 
     def test_upper_limit(self):
         cheap_first = lane(Option("C1", 20000.0, 0.5, 22000.0),

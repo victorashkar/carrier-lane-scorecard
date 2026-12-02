@@ -15,17 +15,21 @@
   {{ bars }}
   <table>
     <thead><tr><th>Carrier</th><th class="num">Avg freight</th><th class="num">Late</th><th class="num">Days when late</th>
-      <th class="num">Cost of being late</th><th class="num">Risk cost</th></tr></thead>
+      <th class="num">Cost of being late</th><th class="num">Risk cost</th><th class="num">Late here</th><th class="num">Chance of the gap</th></tr></thead>
     <tbody>
       {% for o in lane.options %}
       <tr><td>{{ o.carrier_id }}</td><td class="num">{{ o.average_freight_cents|round|int|usd }}</td><td class="num">{{ o.late_rate|percent }}</td>
         <td class="num">{{ "%.1f"|format(o.days_when_late) }}</td>
-        <td class="num">{{ (o.risk_cost_cents - o.average_freight_cents)|round|int|usd }}</td><td class="num">{{ o.risk_cost_cents|round|int|usd }}</td></tr>
+        <td class="num">{{ (o.risk_cost_cents - o.average_freight_cents)|round|int|usd }}</td><td class="num">{{ o.risk_cost_cents|round|int|usd }}</td>
+        <td class="num">{{ o.record[0] }} of {{ o.record[1] }}</td>
+        <td class="num">{% if o.carrier_id in chances and chances[o.carrier_id] is not none %}{{ chances[o.carrier_id]|percent }}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
   <p class="soft">Average over the {{ lane.basket }} of {{ lane.shipments }} shipments that every ranked carrier can price.
-    Cost of being late = late rate x (cost of a late delivery + extra per day x days when late).</p>
+    Cost of being late = late rate x (cost of a late delivery + extra per day x days when late).
+    "Late here" counts this lane's due shipments only. "Chance of the gap" is how often a gap in late shipments at least as large as the one
+    between this carrier and the first would come up if both were equally punctual (Fisher's exact test); under 5 % the gap is probably real.</p>
 </section>
 <section>
   <h2>If a late delivery cost more or less</h2>
