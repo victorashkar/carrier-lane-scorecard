@@ -76,6 +76,15 @@ class LoadTests(unittest.TestCase):
     def test_excel_byte_order_mark_is_ignored(self):
         self.assertEqual(self.load("shipments.csv", "\ufeff" + HEADER + GOOD), (1, []))
 
+    def test_capacity_file_may_be_left_out(self):
+        self.assertEqual(load_file(self.db, self.folder / "capacity.csv"), (0, []))
+        loaded, rejects = self.load("capacity.csv",
+                                    "carrier_id,shipments_per_week\nC1,40\nC1,50\nC2,10\n")
+        self.assertEqual(loaded, 1)
+        self.assertEqual([r.reason for r in rejects],
+                         ["duplicate: a row with the same key was already loaded",
+                          "unknown carrier C2"])
+
     def test_missing_and_unreadable_files_are_named(self):
         with self.assertRaisesRegex(ValueError, "rates.csv is missing"):
             load_file(self.db, self.folder / "rates.csv")

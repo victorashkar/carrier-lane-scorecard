@@ -28,7 +28,7 @@ class GenerateTests(unittest.TestCase):
         folder = self.folder(shipments=1000)
         connection = db.create()
         self.addCleanup(connection.close)
-        for name in ("carriers.csv", "accessorials.csv", "rates.csv"):
+        for name in ("carriers.csv", "capacity.csv", "accessorials.csv", "rates.csv"):
             self.assertEqual(load_file(connection, folder / name)[1], [])
         loaded, rejects = load_file(connection, folder / "shipments.csv")
         self.assertEqual(loaded, 1000)

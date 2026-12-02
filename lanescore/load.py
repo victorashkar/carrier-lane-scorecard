@@ -59,6 +59,10 @@ FILES = {
         "min_charge_usd": ("min_charge_cents", to_cents),
         "transit_days": ("transit_days", int),
     }),
+    "capacity.csv": ("capacity", {
+        "carrier_id": ("carrier_id", _text),
+        "shipments_per_week": ("shipments_per_week", int),
+    }),
     "holidays.csv": ("holidays", {"day": ("day", _date)}),
     "shipments.csv": ("shipments", {
         "shipment_id": ("shipment_id", _text),
@@ -82,6 +86,10 @@ FILES = {
         "billed_usd": ("billed_cents", to_cents),
     }),
 }
+
+
+# Without these files the rest still works: no capacity file means no limits.
+OPTIONAL = {"capacity.csv"}
 
 
 def _parse(row, columns):
@@ -117,6 +125,8 @@ def load_file(connection, path):
     """
     path = Path(path)
     if not path.exists():
+        if path.name in OPTIONAL:
+            return 0, []
         raise ValueError(f"{path.name} is missing")
     table, columns = FILES[path.name]
     names = ", ".join(column for column, _ in columns.values())

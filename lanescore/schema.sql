@@ -28,6 +28,12 @@ CREATE TABLE rates (
     PRIMARY KEY (carrier_id, origin, dest, valid_from, min_weight_lb)
 );
 
+-- How many shipments a week each carrier agreed to take. Optional.
+CREATE TABLE capacity (
+    carrier_id         TEXT PRIMARY KEY REFERENCES carriers,
+    shipments_per_week INTEGER NOT NULL CHECK (shipments_per_week >= 0)
+);
+
 CREATE TABLE holidays (day TEXT PRIMARY KEY);
 
 CREATE TABLE shipments (

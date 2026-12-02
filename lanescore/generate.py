@@ -34,6 +34,10 @@ CARRIERS = [
     ("C7", "Redline Transport", 0.98, 0.18, "19.00", 11),
     ("C8", "Anchor Regional", 1.03, 0.14, "18.25", 10),
 ]
+# Weekly capacity as a share of the average weekly volume. The shares add up to
+# 1.14, so the network fits but the carriers that win the most lanes do not.
+CAPACITY_SHARE = {"C1": 0.20, "C2": 0.15, "C3": 0.12, "C4": 0.18,
+                  "C5": 0.12, "C6": 0.10, "C7": 0.15, "C8": 0.12}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
@@ -57,6 +61,12 @@ def make_carriers(rng, folder):
             rows.append((carrier[0], code, format_usd(round(cents * rng.uniform(0.8, 1.2)))))
     write_csv(folder / "accessorials.csv", ["carrier_id", "code", "charge_usd"], rows)
     write_csv(folder / "holidays.csv", ["day"], [(d.isoformat(),) for d in HOLIDAYS])
+
+
+def make_capacity(folder, shipments):
+    weekly = shipments / 52
+    write_csv(folder / "capacity.csv", ["carrier_id", "shipments_per_week"],
+              [(c, round(weekly * share)) for c, share in CAPACITY_SHARE.items()])
 
 
 def make_lanes(rng):
@@ -260,6 +270,7 @@ def generate(folder, shipments=12000, seed=7):
     folder.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     make_carriers(rng, folder)
+    make_capacity(folder, shipments)
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
     make_shipments(rng, lanes, folder, shipments)
