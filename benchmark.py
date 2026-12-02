@@ -26,7 +26,8 @@ from lanescore.freight_class import density
 from lanescore.load import load_directory
 from lanescore.offer_compare import break_even_discount, compare_offer
 from lanescore.reliability import CautiousLateRates, LateRates, RecentLateRates
-from lanescore.stops import Stop, Truck, nearest_stop_routes, plan, total_km
+from lanescore.stops import (Stop, Truck, nearest_stop_routes, plan, plan_ignoring_windows,
+                             total_km)
 from lanescore.tariffs import TariffBook
 from lanescore.tender import Candidate, Guide, by_cost, by_effective_cost
 from lanescore.workdays import calendar_from
@@ -405,6 +406,23 @@ def routes():
         baseline += total_km(nearest_stop_routes(stops, truck))
     print(f"  20 cases of 60 stops: {1 - planned / baseline:.1%} fewer km than the baseline, "
           f"{1000 * seconds / 20:.0f} ms per plan")
+    kept_km = ignored_km = broken = kept_routes = ignored_routes = 0
+    for _ in range(20):
+        stops = [Stop(s.stop_id, s.x_km, s.y_km, s.weight_lb, s.service_min, opens, opens + 120)
+                 if rng.random() < 1 / 3 else s
+                 for s, opens in ((s, rng.choice(range(0, 361, 60)))
+                                  for s in random_stops(rng, 40))]
+        kept = plan(stops, truck)
+        ignored, late = plan_ignoring_windows(stops, truck)
+        kept_km += total_km(kept)
+        ignored_km += total_km(ignored)
+        kept_routes += len(kept)
+        ignored_routes += len(ignored)
+        broken += len(late)
+    print(f"  20 cases of 40 stops, a third with a 2-hour window: keeping the windows takes "
+          f"{kept_km / ignored_km - 1:.1%} more km")
+    print(f"  and {kept_routes / 20:.1f} routes instead of {ignored_routes / 20:.1f}; "
+          f"ignoring them reaches {broken / 20:.1f} stops a day after closing")
 
 
 if __name__ == "__main__":
