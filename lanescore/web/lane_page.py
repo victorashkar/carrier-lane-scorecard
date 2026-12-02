@@ -30,6 +30,8 @@ class Comparison:
     prior_weight: int
     method: str
 
+    methods = tuple(METHODS)
+
     @property
     def query(self):
         """The inputs as address parameters, so links keep them."""

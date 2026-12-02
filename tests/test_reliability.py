@@ -1,6 +1,6 @@
 import unittest
 
-from lanescore.reliability import CautiousLateRates, LateRates
+from lanescore.reliability import CautiousLateRates, LateRates, RecentLateRates
 from tests.helpers import add_shipment, make_db
 
 
@@ -30,6 +30,19 @@ class LateRatesTests(unittest.TestCase):
         rates = LateRates(self.db, "2025-12-31")
         self.assertAlmostEqual(rates.late_rate("C1", "ATL", "MIA"), rates.carrier_rate("C1"))
         self.assertEqual(rates.late_rate("C9", "ATL", "MIA"), 0.5)
+
+    def test_recent_shipments_count_more(self):
+        # Half-life 10 days. The late one was due 20 days before the report date and
+        # counts 1/4; the on-time one, 10 days before, counts 1/2. 0.25 / 0.75 = 1/3.
+        add_shipment(self.db, "OLD", shipped="2025-12-08", promised="2025-12-11",
+                     delivered="2025-12-15")
+        add_shipment(self.db, "NEW", shipped="2025-12-18", promised="2025-12-21",
+                     delivered="2025-12-19")
+        recent = RecentLateRates(self.db, "2025-12-31", prior_weight=0, half_life_days=10)
+        self.assertEqual(recent.history("C1", "CHI", "DAL"), (0.25, 0.75))
+        self.assertAlmostEqual(recent.late_rate("C1", "CHI", "DAL"), 1 / 3)
+        self.assertEqual(LateRates(self.db, "2025-12-31", 0).late_rate("C1", "CHI", "DAL"), 0.5)
+        self.assertEqual(recent.days_when_late("C1"), 4.0)  # an average, so weights cancel
 
     def test_later_shipments_are_not_used(self):
         add_shipment(self.db, "S1")

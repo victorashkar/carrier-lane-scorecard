@@ -1,6 +1,7 @@
 """Estimate how often a carrier will be late on a lane, and by how many days."""
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date
 
 from .kpi import DAYS_LATE_SQL, LOST_SQL, STATUS_SQL
 from .stats import blended_rate, wilson_interval
@@ -8,18 +9,18 @@ from .stats import blended_rate, wilson_interval
 
 @dataclass
 class _History:
-    """Counts over some group of shipments."""
+    """Counts over some group of shipments; weighted counts when recent ones count more."""
 
-    late: int = 0
-    due: int = 0
+    late: float = 0
+    due: float = 0
     late_days: float = 0.0
-    delayed: int = 0  # late but not lost, so late_days has a meaning
+    delayed: float = 0  # late but not lost, so late_days has a meaning
 
-    def add(self, row):
-        self.late += row["late"]
-        self.due += row["due"]
-        self.late_days += row["late_days"]
-        self.delayed += row["late"] - row["lost"]
+    def add(self, row, weight):
+        self.late += weight * row["late"]
+        self.due += weight * row["due"]
+        self.late_days += weight * row["late_days"]
+        self.delayed += weight * (row["late"] - row["lost"])
 
 
 class LateRates:
@@ -34,19 +35,20 @@ class LateRates:
 
     def __init__(self, connection, as_of, prior_weight=10):
         self.prior_weight = prior_weight
-        self._lane = {}
-        by_carrier = defaultdict(_History)
+        by_lane, by_carrier = defaultdict(_History), defaultdict(_History)
         total = _History()
         query = f"""
-            SELECT carrier_id, origin, dest,
+            SELECT carrier_id, origin, dest, promised_date,
                    SUM(status = 'LATE') AS late, SUM(status <> 'OPEN') AS due,
                    SUM({DAYS_LATE_SQL}) AS late_days, SUM({LOST_SQL}) AS lost
-            FROM ({STATUS_SQL}) GROUP BY carrier_id, origin, dest
+            FROM ({STATUS_SQL}) GROUP BY carrier_id, origin, dest, promised_date
         """
         for row in connection.execute(query, {"as_of": as_of}):
-            self._lane[row["carrier_id"], row["origin"], row["dest"]] = row["late"], row["due"]
-            by_carrier[row["carrier_id"]].add(row)
-            total.add(row)
+            weight = self.weight(row["promised_date"], as_of)
+            by_lane[row["carrier_id"], row["origin"], row["dest"]].add(row, weight)
+            by_carrier[row["carrier_id"]].add(row, weight)
+            total.add(row, weight)
+        self._lane = {key: (h.late, h.due) for key, h in by_lane.items()}
         # With no history at all, assume late half of the time rather than never.
         self.overall = total.late / total.due if total.due else 0.5
         self.overall_days_when_late = total.late_days / total.delayed if total.delayed else 1.0
@@ -58,6 +60,10 @@ class LateRates:
             name: blended_rate(h.late_days, h.delayed, self.overall_days_when_late, prior_weight)
             for name, h in by_carrier.items()
         }
+
+    def weight(self, promised_date, as_of):
+        """How much one shipment counts; every shipment counts once here."""
+        return 1.0
 
     def days_when_late(self, carrier_id):
         """Average calendar days late over a carrier's late shipments on all lanes.
@@ -93,4 +99,21 @@ class CautiousLateRates(LateRates):
         return wilson_interval(late, due)[1] if due else 1.0
 
 
-METHODS = {"blended": LateRates, "cautious": CautiousLateRates}
+class RecentLateRates(LateRates):
+    """Blended, but a shipment counts half as much for every `half_life_days` of age.
+
+    Right when a carrier's service changes: a carrier that got worse in the summer
+    still looks good on a full year of history. The price is noise, because old
+    shipments count for less and so fewer shipments carry the estimate.
+    """
+
+    def __init__(self, connection, as_of, prior_weight=10, half_life_days=91):
+        self.half_life_days = half_life_days
+        super().__init__(connection, as_of, prior_weight)
+
+    def weight(self, promised_date, as_of):
+        age = (date.fromisoformat(as_of) - date.fromisoformat(promised_date)).days
+        return 0.5 ** (max(age, 0) / self.half_life_days)
+
+
+METHODS = {"blended": LateRates, "cautious": CautiousLateRates, "recent": RecentLateRates}
