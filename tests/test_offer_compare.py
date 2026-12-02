@@ -2,6 +2,7 @@ import unittest
 
 from lanescore.class_tariff import DiscountOffer, read_offers
 from lanescore.offer_compare import break_even_discount, compare_offer, offer_total
+from lanescore.offer_explain import reasons
 from lanescore.tariffs import TariffBook
 from tests.helpers import add_rate, add_shipment, make_db
 
@@ -64,6 +65,18 @@ class OfferCompareTests(unittest.TestCase):
         self.db.execute("DELETE FROM base_rates WHERE dest = 'DAL'")
         self.base, _ = read_offers(self.db)
         self.assertIsNone(break_even_discount(self.compare()))
+
+    def test_reasons_give_the_numbers_above(self):
+        self.assertEqual(reasons(self.compare()), [
+            "On 3 past shipments on 1 lane, C1's own tariff charges $420.00 in linehaul "
+            "and the offer $490.00: the offer is $70.00 (16.7%) dearer.",
+            "The offer would cost the same as the tariff at a discount of 66.37%; "
+            "it offers 60.00%.",
+            "The absolute minimum of $50.00 set the price of 1 small shipment."])
+        fak = reasons(self.compare(DiscountOffer("C1", 6000, 5000, "70", "175")))
+        self.assertIn("The FAK rule rated 1 shipment of class 175 or below as class 70.", fak)
+        self.assertIn("No discount can match the tariff", reasons(
+            self.compare(DiscountOffer("C1", 6000, 20000)))[1])
 
 
 if __name__ == "__main__":

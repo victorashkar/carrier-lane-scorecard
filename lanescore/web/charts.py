@@ -92,6 +92,27 @@ def stacked_bars(label, names, rows, format_value):
     return svg(WIDTH, TOP + ROW * len(rows) + 8, label, parts)
 
 
+def paired_bars(label, names, rows, format_value):
+    """Two bars per row, one under the other, to compare two prices of the same thing.
+
+    `names` labels the two bars; `rows` is a list of (name, first, second).
+    """
+    largest = max((max(first, second) for _, first, second in rows), default=0) or 1
+    scale = (WIDTH - LABEL_WIDTH - VALUE_WIDTH - 10) / largest
+    parts = legend(list(zip(names, (BLUE, ORANGE))))
+    for index, (name, first, second) in enumerate(rows):
+        y = TOP + 2 * ROW * index + 4
+        parts.append(text(LABEL_WIDTH - 8, y + 18, name, "end"))
+        for offset, value, part, colour in ((0, first, names[0], BLUE),
+                                            (18, second, names[1], ORANGE)):
+            parts.append(titled(
+                f"{name}, {part}: {format_value(value)}",
+                f'<rect x="{LABEL_WIDTH}" y="{y + offset}" width="{value * scale:.1f}" '
+                f'height="14" fill="{colour}"/>'))
+            parts.append(text(WIDTH, y + offset + 11, format_value(value), "end"))
+    return svg(WIDTH, TOP + 2 * ROW * len(rows) + 8, label, parts)
+
+
 def crossing_lines(label, x_label, lines, x_max, marker, format_value):
     """Straight lines from (0, start) to (x_max, end); the lowest ones are drawn bold.
 

@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% block title %}Discount offers{% endblock %}
+{% block main %}
+{% if comparison is none %}
+<p>No discount offers are loaded. Upload <code>base_rates.csv</code> and <code>discounts.csv</code> on the Data page, or load the sample.</p>
+{% else %}
+<form>
+  <label>Carrier <select name="carrier">{% for c in carriers %}<option{% if c == offer.carrier_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <button>Show its offer</button>
+</form>
+<p>Offer on file for {{ filed.carrier_id }}: {{ filed.discount_bp|amount }}% off the base tariff, absolute minimum ${{ filed.absolute_min_cents|usd }}{% if filed.fak_class %}, everything up to class {{ filed.fak_up_to }} rated as class {{ filed.fak_class }}{% endif %}.</p>
+<form>
+  <input type="hidden" name="carrier" value="{{ offer.carrier_id }}">
+  <input type="hidden" name="terms" value="typed">
+  <label>Discount, % <input name="discount" value="{{ offer.discount_bp|amount }}" inputmode="decimal"></label>
+  <label>Absolute minimum, USD <input name="minimum" value="{{ offer.absolute_min_cents|amount }}" inputmode="decimal"></label>
+  <label>FAK class <select name="fak_class"><option value="">none</option>{% for c in classes %}<option{% if c == offer.fak_class %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label>FAK up to class <select name="fak_up_to"><option value="">none</option>{% for c in classes %}<option{% if c == offer.fak_up_to %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <button>Try these terms</button>
+</form>
+<section>
+  <h2>Why</h2>
+  {% for sentence in reasons %}<p>{{ sentence }}</p>{% endfor %}
+</section>
+{% if by_class %}
+<section>
+  <h2>Linehaul by freight class, USD</h2>
+  {{ chart }}
+  <table>
+    <thead><tr><th>Class</th><th class="num">Shipments</th><th class="num">Own tariff</th><th class="num">Offer</th><th class="num">Offer saves</th><th class="num">At absolute minimum</th></tr></thead>
+    <tbody>{% for t in by_class %}
+      <tr><td>{{ t.freight_class }}</td><td class="num">{{ t.shipments }}</td><td class="num">{{ t.tariff_cents|usd }}</td><td class="num">{{ t.offer_cents|usd }}</td>
+        <td class="num">{{ t.saving_cents|usd }}</td><td class="num">{{ t.at_absolute_minimum }}</td></tr>{% endfor %}
+      <tr><th>All</th><th class="num">{{ comparison.priced|length }}</th><th class="num">{{ comparison.tariff_cents|usd }}</th><th class="num">{{ comparison.offer_cents|usd }}</th>
+        <th class="num">{{ (comparison.tariff_cents - comparison.offer_cents)|usd }}</th><th></th></tr>
+    </tbody>
+  </table>
+  <p><a href="{{ url_for('offers.export', **query) }}">Download every shipment as CSV</a></p>
+  <p class="soft">Classes come from density on the NMFC density scale. Both prices are linehaul only: fuel is a percentage of linehaul and the fees do not change, so the cheaper linehaul is also the cheaper total.
+    The shipments are all past shipments on lanes where the carrier has a tariff, whichever carrier moved them.</p>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

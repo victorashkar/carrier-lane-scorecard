@@ -1,5 +1,5 @@
 """Turn form text into values, or say which field is wrong."""
-from ..money import format_usd, to_cents
+from ..money import format_usd, to_basis_points, to_cents
 from ..workdays import parse_date
 
 
@@ -49,3 +49,17 @@ def money(form, name, label, default, high):
     if not 0 <= cents <= high:
         raise InputError(f"{label}: must be from 0 to {format_usd(high)}, not {text}")
     return cents
+
+
+def percentage(form, name, label, default):
+    """Basis points from a percentage between 0 and 100, such as 72.5."""
+    text = form.get(name, "").strip()
+    if not text:
+        return default
+    try:
+        bp = to_basis_points(text)
+    except ValueError:
+        raise InputError(f"{label}: '{text}' is not a percentage such as 70 or 72.5") from None
+    if not 0 <= bp <= 10000:
+        raise InputError(f"{label}: must be from 0 to 100, not {text}")
+    return bp
