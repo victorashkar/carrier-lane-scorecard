@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,15 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("on time", out)
 
+    def test_database_from_an_older_version_asks_for_a_new_load(self):
+        old = str(Path(self.data) / "old.db")
+        connection = sqlite3.connect(old)
+        connection.execute("CREATE TABLE carriers (carrier_id TEXT)")
+        connection.close()
+        code, _, err = self.run_cli("kpi", "--db", old)
+        self.assertEqual(code, 1)
+        self.assertIn("made by an older version; run 'load' again", err)
+
     def test_offers_for_every_carrier_and_one(self):
         code, out, _ = self.run_cli("offers", "--db", self.db)
         self.assertEqual(code, 0)
@@ -71,7 +81,11 @@ class CliTests(unittest.TestCase):
         self.assertIn("AAA-BBB", err)
 
     def test_audit_and_routes(self):
-        self.assertIn("OVERCHARGE", self.run_cli("audit", "--db", self.db)[1])
+        out = self.run_cli("audit", "--db", self.db)[1]
+        self.assertIn("OVERCHARGE", out)
+        self.assertIn("Claims as of 2025-12-31, filed within 180 days", out)
+        late = self.run_cli("audit", "--window", "1", "--db", self.db)[1]
+        self.assertRegex(late.split("Claims")[1], r"C\d +0 +0\.00 +now +[1-9]")
         self.assertIn("total", self.run_cli("routes", "--stops", f"{self.data}/stops.csv")[1])
 
     def test_stops_file_without_a_column(self):

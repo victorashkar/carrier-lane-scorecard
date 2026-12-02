@@ -8,6 +8,7 @@ from . import db
 from .award import demands_from, every_method, limits_for, weekly_capacity, weeks_of_history
 from .award_explain import capacity_value, lane_rows
 from .audit import audit_invoices, summarise
+from .claims import DEFAULT_WINDOW_DAYS, by_carrier, claim_items
 from .class_tariff import read_offers
 from .compare import Settings, compare_all
 from .explain import explain_lane
@@ -165,6 +166,12 @@ def cmd_audit(args, connection):
         expected = "unknown" if f.expected_cents is None else format_usd(f.expected_cents)
         print(f"  {f.invoice_id} {f.kind}: billed {format_usd(f.billed_cents)}, "
               f"expected {expected}" + (f"; {f.cause}" if f.cause else ""))
+    delivered = dict(connection.execute("SELECT shipment_id, delivered_date FROM shipments"))
+    claims = by_carrier(claim_items(findings, delivered, args.as_of, args.window))
+    print(f"\nClaims as of {args.as_of}, filed within {args.window} days of delivery")
+    print(table(["carrier", "bills", "claim USD", "file first by", "too late", "lost USD"], [
+        [c.carrier_id, len(c.items), readable_usd(c.claim_cents), c.first_deadline or "now",
+         len(c.late), readable_usd(c.lost_cents)] for c in claims]))
 
 
 def cmd_report(args, connection):
@@ -256,8 +263,10 @@ def build_parser():
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("audit", cmd_audit, "check invoices against tariffs")
-    sub.set_defaults(as_of=None)
     sub.add_argument("--tolerance", type=to_cents, default="1.00", help="USD")
+    sub.add_argument("--window", type=int, default=DEFAULT_WINDOW_DAYS,
+                     help="days after delivery to file a claim")
+    sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--show", type=int, default=5, help="findings to print")
     sub.add_argument("--db", default="data/freight.db")
 
@@ -285,6 +294,9 @@ def main(argv=None):
     try:
         if args.command in READS_DATABASE:
             with closing(db.connect(args.db)) as connection:
+                if not db.is_current(connection):
+                    raise ValueError(f"{args.db} was made by an older version; "
+                                     "run 'load' again")
                 args.as_of = args.as_of or latest_date(connection)
                 args.function(args, connection)
         else:

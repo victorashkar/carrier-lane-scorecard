@@ -35,7 +35,13 @@ class Workspace:
         return self.database.exists()
 
     def connect(self):
-        return db.connect(self.database)
+        """The database, made again from the CSV files if an older version made it."""
+        connection = db.connect(self.database)
+        if not db.is_current(connection):
+            connection.close()
+            self.rebuild()
+            connection = db.connect(self.database)
+        return connection
 
     def load_sample(self, shipments, seed):
         """Replace everything with a generated data set."""

@@ -19,6 +19,17 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(self.workspace.rejects()), 5)
         self.assertTrue(self.workspace.stops.exists())
 
+    def test_database_from_an_older_version_is_made_again(self):
+        self.workspace.load_sample(300, 7)
+        old = self.workspace.connect()
+        old.execute("DROP TABLE invoice_lines")
+        old.commit()
+        old.close()
+        connection = self.workspace.connect()
+        self.addCleanup(connection.close)
+        self.assertGreater(connection.execute("SELECT COUNT(*) FROM invoice_lines")
+                           .fetchone()[0], 0)
+
     def test_one_uploaded_file_replaces_only_that_file(self):
         self.workspace.load_sample(500, 7)
         before = self.workspace.row_counts()

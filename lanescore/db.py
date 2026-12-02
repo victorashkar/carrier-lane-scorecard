@@ -1,4 +1,5 @@
 """Open SQLite databases that follow schema.sql."""
+import re
 import sqlite3
 from pathlib import Path
 
@@ -19,3 +20,11 @@ def create(path=":memory:"):
     connection = connect(path)
     connection.executescript(SCHEMA.read_text(encoding="utf-8"))
     return connection
+
+
+def is_current(connection):
+    """False for a database made before schema.sql gained a table."""
+    wanted = set(re.findall(r"CREATE TABLE (\w+)", SCHEMA.read_text(encoding="utf-8")))
+    found = {row[0] for row in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return wanted <= found
