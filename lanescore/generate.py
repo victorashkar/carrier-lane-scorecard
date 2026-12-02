@@ -354,11 +354,23 @@ def make_invoices(rng, folder):
     write_csv(folder / "truth_invoices.csv", ["invoice_id", "error", "difference_usd"], truth)
 
 
-def make_stops(rng, folder, count=40):
-    """One day of local deliveries around a terminal at (0, 0)."""
-    write_csv(folder / "stops.csv", ["stop_id", "x_km", "y_km", "weight_lb", "service_min"], [
-        (f"T{n:02d}", round(rng.uniform(-40, 40), 1), round(rng.uniform(-40, 40), 1),
-         rng.randint(100, 3000), rng.randint(10, 30)) for n in range(1, count + 1)])
+def make_stops(rng, seed, folder, count=40):
+    """One day of local deliveries around a terminal at (0, 0). About a third of the
+    stops take deliveries only in a two-hour window, drawn with their own random
+    stream so that the stops themselves stay as they were."""
+    window_rng = random.Random(seed + 4_000_003)
+    rows = []
+    for n in range(1, count + 1):
+        row = [f"T{n:02d}", round(rng.uniform(-40, 40), 1), round(rng.uniform(-40, 40), 1),
+               rng.randint(100, 3000), rng.randint(10, 30)]
+        if window_rng.random() < 1 / 3:
+            opens = window_rng.choice(range(0, 361, 60))
+            row += [opens, opens + 120]
+        else:
+            row += ["", ""]
+        rows.append(row)
+    write_csv(folder / "stops.csv", ["stop_id", "x_km", "y_km", "weight_lb", "service_min",
+                                     "open_min", "close_min"], rows)
 
 
 def _fuel_pct(table, diesel, ship_date):
@@ -386,4 +398,4 @@ def generate(folder, shipments=12000, seed=7):
     rows = make_shipments(rng, lanes, folder, shipments)
     make_tenders(seed, lanes, rows, folder)
     make_invoices(rng, folder)
-    make_stops(rng, folder)
+    make_stops(rng, seed, folder)

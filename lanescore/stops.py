@@ -173,8 +173,21 @@ def total_km(routes):
     return sum(route_km(route) for route in routes)
 
 
+def _window(row):
+    """(open, close) minutes from the optional columns; blank means no limit."""
+    opens = (row.get("open_min") or "").strip()
+    closes = (row.get("close_min") or "").strip()
+    window = int(opens) if opens else 0, int(closes) if closes else None
+    if window[0] < 0 or (window[1] is not None and window[1] < window[0]):
+        raise ValueError("a delivery window must not open before 0 or close before it opens")
+    return window
+
+
 def read_stops(path):
-    """Stops from a CSV; a bad row stops the plan, because skipping one loses a delivery."""
+    """Stops from a CSV; a bad row stops the plan, because skipping one loses a delivery.
+
+    The columns open_min and close_min may be left out or blank.
+    """
     stops, seen = [], set()
     name = Path(path).name
     with open(path, newline="", encoding="utf-8-sig") as handle:
@@ -186,7 +199,7 @@ def read_stops(path):
         for row in reader:
             try:
                 stop = Stop(row["stop_id"], float(row["x_km"]), float(row["y_km"]),
-                            int(row["weight_lb"]), int(row["service_min"]))
+                            int(row["weight_lb"]), int(row["service_min"]), *_window(row))
                 if not (isfinite(stop.x_km) and isfinite(stop.y_km)):
                     raise ValueError("position is not a number")
                 if stop.weight_lb <= 0 or stop.service_min < 0:

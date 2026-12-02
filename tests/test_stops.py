@@ -68,6 +68,27 @@ class WindowTests(unittest.TestCase):
             plan([Stop("B", 30, 0, 100, 5, close_min=25)], self.TRUCK)
 
 
+class WindowFileTests(unittest.TestCase):
+    def read(self, text):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "stops.csv"
+        path.write_text(text, encoding="utf-8")
+        return read_stops(path)
+
+    def test_window_columns_are_optional_and_may_be_blank(self):
+        header = "stop_id,x_km,y_km,weight_lb,service_min"
+        self.assertIsNone(self.read(header + "\nA,1,1,100,10\n")[0].close_min)
+        a, b = self.read(header + ",open_min,close_min\nA,1,1,100,10,60,180\nB,1,1,100,10,,\n")
+        self.assertEqual((a.open_min, a.close_min), (60, 180))
+        self.assertEqual((b.open_min, b.close_min), (0, None))
+
+    def test_window_that_closes_before_it_opens(self):
+        with self.assertRaisesRegex(ValueError, "line 2: a delivery window must not"):
+            self.read("stop_id,x_km,y_km,weight_lb,service_min,open_min,close_min\n"
+                      "A,1,1,100,10,180,60\n")
+
+
 class PlanTests(unittest.TestCase):
     def test_neighbours_share_a_truck(self):
         stops = [Stop("A", 20, 0, 100, 10), Stop("B", 21, 0, 100, 10)]
