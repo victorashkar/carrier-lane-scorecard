@@ -5,24 +5,24 @@ matters. Finished items move to the bottom.
 
 ## Next
 
-1. Award many lanes at once. Each lane is decided alone, so one carrier can win more
-   than it has trucks for. Needs capacity per carrier, a minimum share for a second
-   carrier, and a comparison with the lane-by-lane answer.
-2. Fuel surcharge from a weekly diesel price table instead of one percentage.
-3. Freight classes from density, negotiated discounts, and an absolute minimum charge;
+1. Fuel surcharge from a weekly diesel price table instead of one percentage.
+2. Freight classes from density, negotiated discounts, and an absolute minimum charge;
    compared with the flat per-cwt tariff used now.
-4. Recent shipments should count more in late rates. Test it on generated data with a
+3. Recent shipments should count more in late rates. Test it on generated data with a
    carrier that gets worse half way through the year.
-5. Upload of a new file adds to the old one instead of replacing it, so that a month
+4. Upload of a new file adds to the old one instead of replacing it, so that a month
    can be added to a year.
-6. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
+5. Line items on invoices (linehaul, fuel, fees) and a claim file per carrier with a
    filing deadline.
-7. A test of whether two carriers really differ in late rate, shown next to the ranking.
-8. Tender acceptance: a first choice that refuses loads is not a first choice.
-9. Delivery time windows, and moving stops between routes after the savings step.
-10. Downloads for the Months and Transit tables; a page with the benchmark results.
+6. A test of whether two carriers really differ in late rate, shown next to the ranking.
+7. Tender acceptance: a first choice that refuses loads is not a first choice.
+8. Delivery time windows, and moving stops between routes after the savings step.
+9. Downloads for the Months and Transit tables; a page with the benchmark results.
 
 ## Known weak points
+
+- The award counts shipments, not weight, and capacity is one number per week with no
+  season; a carrier's capacity on one lane is not limited separately.
 
 - The audit replays causes one at a time; two mistakes on one bill stay unexplained.
 - Naming causes made the audit about four times slower (0.08 to 0.36 s for 11,906 invoices).
@@ -42,3 +42,5 @@ matters. Finished items move to the bottom.
 - Late cost per day; a cautious late rate, benchmarked and found worse
 - Likely billing error, claims per carrier, weighted scorecard
 - Worked example with tests; plain explanation of every part
+- Award of all lanes within carrier capacity: lane by lane, regret rule and min-cost
+  flow, a share kept for a second carrier, and the value of one more truck

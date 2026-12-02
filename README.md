@@ -1,14 +1,16 @@
 # carrier-lane-scorecard
 
-A Python tool that reads shipment, tariff and invoice CSV files and answers four
+A Python tool that reads shipment, tariff and invoice CSV files and answers five
 logistics questions:
 
 1. **Carrier rate comparison:** which carrier is the best choice on each lane
    (origin-destination pair) once late deliveries are given a cost?
-2. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
+2. **Lane award:** how should all lanes be shared out when each carrier can take only
+   so many shipments a week?
+3. **On-time delivery KPIs:** how often does each carrier deliver on time, and on
    time in full (OTIF)?
-3. **Invoice audit:** which freight bills differ from the agreed tariff?
-4. **Delivery stops:** in what order should trucks visit one day of stops?
+4. **Invoice audit:** which freight bills differ from the agreed tariff?
+5. **Delivery stops:** in what order should trucks visit one day of stops?
 
 It has a web interface and a command line. The calculations use only the Python standard
 library (3.9 or newer) and SQLite; the web pages use Flask.
@@ -35,6 +37,7 @@ python3 -m lanescore kpi --by carrier          # or lane, month, carrier_lane, a
 python3 -m lanescore transit                   # carriers against their own transit times
 python3 -m lanescore compare                   # best carrier on every lane
 python3 -m lanescore compare --lane ATL-CLT    # every carrier on one lane, and why
+python3 -m lanescore award --backup-share 10  # all lanes at once within capacity
 python3 -m lanescore audit
 python3 -m lanescore routes
 python3 -m lanescore report                    # out/report.md and out/routing_guide.csv
@@ -75,6 +78,7 @@ It stays the first choice while a late delivery costs less than $175.33; the cos
 | Months | a control chart per carrier: which months differ by more than chance |
 | Transit | the promised date against the carrier's own quoted transit time |
 | Lanes | best carrier per lane; each lane explains its ranking and its break-even late cost |
+| Award | all lanes at once within carrier capacity: three methods, load per carrier, reason per lane |
 | Quote | price one shipment with every carrier and show each step |
 | Invoice audit | wrong bills, their likely cause, and the amount to claim from each carrier |
 | Scorecard | one weighted score per carrier; the weights can be changed |
@@ -99,6 +103,8 @@ flowchart LR
     T --> C[compare.py<br>rank carriers per lane]
     L --> C
     C --> E[sensitivity.py, explain.py<br>break-even and reasons]
+    C --> AW[award.py + flow.py<br>all lanes within capacity]
+    AW --> O
     T --> A[audit.py, billing_error.py]
     K --> S[scorecard.py]
     A --> S
@@ -188,8 +194,11 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
 - Synthetic data has tidy causes. Real tariffs, delays and invoices are messier, so the
   accuracy figures say the method works on this model, not that it would reach them
   elsewhere.
-- Pricing is a simplified less-than-truckload tariff: no freight classes, discounts, lane
-  fuel tables or capacity limits. Each lane is decided on its own.
+- Pricing is a simplified less-than-truckload tariff: no freight classes, discounts or
+  lane fuel tables.
+- The award counts shipments, not weight or trucks, and assumes the next period ships
+  what the last one did. A carrier's price and service do not change with the volume
+  it is given.
 - The late cost is a number the user gives; the program cannot know it. Days late are
   averaged over all of a carrier's lanes.
 - Scorecard floors, targets and default weights are judgements, not industry standards.

@@ -20,7 +20,7 @@ Each CSV row is either stored or rejected with a reason: a wrong date, an unknow
 carrier, a negative weight. One bad row does not stop the rest, because a year of
 data always has some. A missing column does stop it, since then every row would be
 wrong. New files are read in a temporary folder first and replace the old ones only
-if that worked. Money is stored as whole cents; computers cannot hold 0.10 exactly as
+if that worked. `capacity.csv` may be left out; then no carrier has a limit. Money is stored as whole cents; computers cannot hold 0.10 exactly as
 a decimal fraction.
 
 ## Pricing one shipment (`rating.py`, `tariffs.py`, `quote_steps.py`)
@@ -89,6 +89,43 @@ user's to give; the break-even shown on each lane tells how exact it must be.
 **Break-even.** Risk cost is a straight line in the late cost: freight is where it
 starts, the late rate is how steep it is. The cheapest carrier wins at zero and more
 punctual ones take over at the crossings.
+
+## Awarding all lanes at once (`award.py`, `flow.py`, `award_explain.py`)
+
+Choosing each lane on its own can give one carrier more freight than it has trucks.
+`capacity.csv` says how many shipments a week each carrier agreed to take; over the
+weeks of history that is a limit. The past period's shipments are then handed out
+again, each at its carrier's risk cost from the lane comparison, and a lane may be
+split between carriers.
+
+| method | what it does | use it when |
+|---|---|---|
+| lane by lane | each lane to its best carrier | to see the lowest cost possible; it breaks the limits |
+| regret | lane that would lose most if its best carrier filled up goes first | a quick plan that can be followed on paper |
+| cheapest | lowest total within every limit (min-cost flow) | the award itself |
+
+Regret is a rule of thumb (Vogel's). It can give a full carrier's last truck to the
+wrong lane, and on the sample data it also left some freight without any carrier while
+the cheapest award placed all of it.
+
+**Min-cost flow.** Think of pipes: from a start to every lane (as much as the lane
+ships), from each lane to each carrier that may serve it (cost = risk cost), from each
+carrier to an end (as much as its limit). Shipments are pushed one cheapest route at a
+time; a route may take freight back from a lane where it was placed earlier and send
+it elsewhere, which is how it fixes an early choice that later turns out wrong. The
+result is the lowest total. Tests compare it with trying every possible assignment.
+
+**Kept for a second carrier.** A lane can be made to keep a share, such as 10 %, for
+its second carrier, so that someone already knows the freight if the first carrier
+fails. It is rounded up in favour of the second carrier: 10 % of 7 shipments is 1.
+
+**What capacity is worth.** For each full carrier the cheapest award is worked out again
+with one more shipment a week. The saving is the most it is worth paying for that extra
+truck. A carrier with room left would save nothing.
+
+The award reuses the period's own shipments, so it assumes next period looks like the
+last one. It does not know that a carrier given more freight may get worse, and it
+treats a shipment as the unit, whatever its weight.
 
 ## Invoice audit (`audit.py`, `billing_error.py`)
 
