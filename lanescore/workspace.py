@@ -11,6 +11,7 @@ from pathlib import Path
 from . import db
 from .generate import generate, write_csv
 from .load import FILES, Reject, load_directory
+from .report import diesel_note
 from .stops import read_stops
 
 DATABASE = "freight.db"
@@ -43,10 +44,10 @@ class Workspace:
             connection = db.connect(self.database)
         return connection
 
-    def load_sample(self, shipments, seed):
-        """Replace everything with a generated data set."""
+    def load_sample(self, shipments, seed, diesel="synthetic"):
+        """Replace everything with a generated data set (see generate() for `diesel`)."""
         with tempfile.TemporaryDirectory() as staging:
-            generate(staging, shipments, seed)
+            generate(staging, shipments, seed, diesel)
             self._install(Path(staging))
 
     def load_uploads(self, uploads, add=False):
@@ -95,6 +96,14 @@ class Workspace:
         try:
             return {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                     for table, _ in FILES.values()}
+        finally:
+            connection.close()
+
+    def diesel_note(self):
+        """Where the loaded diesel prices come from, in a sentence."""
+        connection = self.connect()
+        try:
+            return diesel_note(connection)
         finally:
             connection.close()
 

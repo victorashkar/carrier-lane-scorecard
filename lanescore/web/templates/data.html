@@ -12,6 +12,7 @@
       {% endfor %}
     </tbody>
   </table>
+  <p>{{ diesel_note }}</p>
   <p>Download:
     {% for name in columns %}<a href="{{ url_for('data.download', name=name) }}">{{ name }}</a> {% endfor %}
   </p>
@@ -42,10 +43,13 @@
 
 <section>
   <h2>Load the synthetic sample</h2>
-  <p>This replaces the loaded data. The same seed always gives the same data.</p>
+  <p>This replaces the loaded data. The same seed always gives the same data. Tick the box to bill fuel at the real 2025
+    weekly U.S. diesel prices published by the U.S. Energy Information Administration (a copy kept with the program, retrieved
+    3 December 2026). Carriers, tariffs, shipments and invoices stay synthetic either way.</p>
   <form method="post" action="{{ url_for('data.load_sample') }}">
     <label>Shipments <input name="shipments" value="{{ request.form.get('shipments', 12000) }}" inputmode="numeric"></label>
     <label>Seed <input name="seed" value="{{ request.form.get('seed', 7) }}" inputmode="numeric"></label>
+    <label><span><input type="checkbox" name="real_diesel"{% if request.form.get('real_diesel') %} checked{% endif %}> Real EIA diesel prices</span></label>
     <button>Load sample</button>
   </form>
 </section>

@@ -9,6 +9,7 @@ from lanescore.eia import read_extract
 from lanescore.fuel import read_fuel
 from lanescore.generate import generate
 from lanescore.load import load_directory
+from lanescore.report import diesel_note
 from lanescore.tariffs import TariffBook
 
 
@@ -52,6 +53,12 @@ class RealDieselSampleTests(unittest.TestCase):
         flagged = {f.invoice_id for f in audit_invoices(self.connection,
                                                         TariffBook(self.connection))}
         self.assertEqual(flagged, {r[0] for r in rows(self.real, "truth_invoices.csv")})
+
+    def test_the_note_tells_real_from_other_prices(self):
+        self.assertIn("real U.S. weekly averages", diesel_note(self.connection))
+        empty = db.create()
+        self.addCleanup(empty.close)
+        self.assertIn("none loaded", diesel_note(empty))
 
     def test_unknown_source_is_refused(self):
         with self.assertRaisesRegex(ValueError, "synthetic, eia"):
