@@ -60,6 +60,7 @@ python3 -m lanescore offers --carrier C4       # a discount offer against the ow
 python3 -m lanescore audit
 python3 -m lanescore routes
 python3 -m lanescore report                    # out/report.md and out/routing_guide.csv
+python3 -m lanescore results                   # the figures under Results below
 
 python3 benchmark.py                           # measurements
 ```
@@ -144,6 +145,87 @@ flowchart LR
     S --> O
     R --> O
 ```
+
+## Results
+
+The one real input is the weekly U.S. diesel price from EIA, so the measured question
+is how the carrier ranking and the fuel bill behave on real 2025 diesel prices. The
+rest of the data is the synthetic default sample (12,000 shipments, seed 7). These
+commands produce the figures:
+
+```
+python3 -m lanescore generate --diesel eia
+python3 -m lanescore load
+python3 -m lanescore results                   # --late-cost changes the $150
+```
+
+```
+Diesel prices: real U.S. weekly averages. Source: U.S. Energy Information Administration (Dec 2026).
+12,000 shipments; 53 weekly diesel prices from $3.451 to $3.868 a gallon, mean $3.657.
+
+Carrier picks at a late cost of $150.00:
+  lanes ranked                               40
+  first choice is not the cheapest carrier   8
+    ATL-DEN: C3 instead of C5
+    ATL-PHX: C8 instead of C1
+    CHI-MIA: C8 instead of C2
+    CHI-PHX: C7 instead of C5
+    LAX-DAL: C8 instead of C1
+    LAX-MSP: C5 instead of C1
+    NWK-BOS: C8 instead of C1
+    NWK-DAL: C4 instead of C5
+  on those lanes, extra freight paid         $37,889.82
+  on those lanes, expected late cost avoided $74,349.25
+  net saving over the year                   $36,459.43
+
+Fuel surcharge on 12,000 shipments, each priced with the carrier that moved it:
+  at the weekly prices    $619,295.98 of $4,230,029.34, 14.6% of the bill
+  every week at $3.451    $586,804.40
+  every week at $3.868    $655,510.42
+  difference              $68,706.02, 1.6% of the bill
+
+First choices that change when every week costs
+  $3.451: 1 of 40 lanes (ATL-MIA C1 to C8)
+  $3.868: 1 of 40 lanes (ATL-PHX C8 to C1)
+```
+
+Findings:
+
+- Counting late deliveries moves the pick away from the cheapest carrier on 8 of 40
+  lanes. On those lanes the more punctual carrier costs $37,890 more freight over the
+  year and is expected to save $74,349 in late deliveries at $150 each, a net
+  $36,459. At a late cost of $0 the program picks the cheapest carrier on every lane.
+- Fuel surcharge is 14.6 % of the freight bill at the real 2025 prices. The year's
+  spread of diesel, $0.417 a gallon from the cheapest to the dearest week, is worth
+  $68,706 on these shipments, or 1.6 % of the bill.
+- The diesel price rarely changes the pick. Priced as if every week had cost $3.451,
+  one lane changes (ATL-MIA, C1 to C8); at $3.868 one other lane changes (ATL-PHX, C8
+  to C1). In both cases the carrier whose fuel table climbs faster (C8 adds 0.30 % a
+  5-cent step, C1 0.25 %) loses when diesel is dear and wins when it is cheap. A lane
+  so close is one to re-check when diesel moves.
+
+How the figures are made: each lane is ranked by risk cost exactly as `compare` does,
+with blended late rates. A lane's money figures are the per-shipment gap between the
+pick and the cheapest carrier times all the lane's shipments of the year. The
+"every week at" rows reprice every shipment at one diesel price, the lowest and then the
+highest of the 53 real weeks, and rank every lane again. `tests/test_results.py`
+checks the calculation on a two-carrier lane computed by hand.
+
+What the data cannot show:
+
+- Anything about real carriers. Tariffs, fuel tables, shipments and delivery dates are
+  synthetic, so the 8 lanes, the 14.6 % and the $36,459 describe this sample, not a
+  real network. Only the diesel prices are real.
+- Whether the late cost avoided is real money. It is the estimated late rate times the
+  $150 the user chose; the program cannot know what a late delivery costs a shipper.
+- How carriers set their real fuel tables. The tables here are invented and all start
+  from $3.00, so the share of fuel in the bill and the two changed lanes follow from
+  those assumptions as much as from the diesel prices.
+- Regional prices or years other than 2025. The cache holds one national weekly
+  series for 53 weeks; carriers in some regions use a regional EIA series, and a year
+  with a wider swing in diesel would move more lanes.
+- What happens after a pick. The figures replay last year's shipments and assume the
+  next year looks the same, with prices and service that do not change with volume.
 
 ## Benchmark
 

@@ -311,6 +311,31 @@ windows and names the stops that plan would reach too late.
 | savings + 2-opt | 0.7 % above on average, 11 % at worst | any number of stops; used here |
 | exact | shortest | up to 10 stops without windows; used to check the other two |
 
+## Results on real diesel prices (`results.py`)
+
+`python3 -m lanescore results` answers three questions about the loaded data, and the
+README's Results section shows its answer for the sample billed at real 2025 EIA
+diesel prices.
+
+- **Where does the late cost change the pick?** For every lane it compares the first
+  choice with the carrier that charges the least freight. Where they differ, the
+  extra freight is the price gap per shipment times the lane's shipments, and the late
+  cost avoided is the gap in late rates times the cost of one late delivery times the
+  same shipments. If the second is bigger than the first, paying more for the punctual
+  carrier was worth it, given the late cost the user chose.
+- **How much of the bill is fuel?** Every shipment is priced again with the carrier
+  that moved it, at its week's diesel price, and the fuel lines are added up.
+- **Would a different diesel price change the pick?** Fuel tables differ: one carrier
+  adds 0.25 % for every 5 cents, another 0.30 %. So when diesel rises, the second
+  carrier's price rises faster and it can lose a lane it won when diesel was cheap. The
+  program prices every week as if diesel had cost the cheapest real week's price, then
+  the dearest, ranks every lane again and lists the lanes whose first choice moves.
+
+Example in numbers (from the test): C1 bills $100 linehaul and C2 $101. C1's fuel is
+10 % at $3.00 plus 0.5 % a 5-cent step; C2's is 10 % flat. At $3.00 C1 costs $110.00
+and C2 $111.10, so C1 is cheaper; at $3.50 C1's fuel is 15 % and it costs $115.00, so
+C2 is cheaper. The cheaper carrier depends on the price of diesel.
+
 ## The web pages (`web/`)
 
 Each page reads its inputs from the address, computes, and fills a template, so a

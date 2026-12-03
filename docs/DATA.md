@@ -49,7 +49,7 @@ Measured with the default sample (12,000 shipments, seed 7):
 | total billed on all invoices, USD | 4,223,936.32 | 4,232,222.37 |
 | ATL-CLT first choice, average freight | C1, 348.26 | C1, 348.86 |
 
-The first-choice carrier was the same on all 40 lanes. The fuel tables that turn a
+The first-choice carrier was the same on all 40 lanes. The README's Results section measures more with `python3 -m lanescore results`. The fuel tables that turn a
 price into a surcharge are invented, so these differences are not a finding about any
 real carrier.
 
