@@ -19,8 +19,13 @@ logistics questions:
 It has a web interface and a command line. The calculations use only the Python standard
 library (3.9 or newer) and SQLite; the web pages use Flask.
 
-**All data is synthetic.** `lanescore/generate.py` makes it from a random seed. The
-carrier names are invented, and no number here describes a real company.
+**The freight data is synthetic.** `lanescore/generate.py` makes it from a random seed.
+The carrier names are invented, and no number here describes a real company. One input
+can be real: the weekly U.S. diesel price used for fuel surcharges, from the U.S. Energy
+Information Administration (EIA). A copy of the 2025 weeks is included; tick "Real EIA
+diesel prices" on the Data page, or run `python3 -m lanescore generate --diesel eia`.
+The default sample, the example output and the benchmark below use synthetic diesel
+prices. [docs/DATA.md](docs/DATA.md) lists what is real and gives the source and terms.
 
 ## Run it
 
@@ -44,6 +49,7 @@ The same calculations on the command line, without Flask:
 ```
 python3 -m lanescore generate                  # write synthetic CSV files to data/
 python3 -m lanescore load                      # load them into data/freight.db
+python3 scripts/fetch_diesel.py                # optional: refresh the cached EIA prices
 python3 -m lanescore kpi --by carrier          # or lane, month, carrier_lane, all
 python3 -m lanescore transit                   # carriers against their own transit times
 python3 -m lanescore compare                   # best carrier on every lane

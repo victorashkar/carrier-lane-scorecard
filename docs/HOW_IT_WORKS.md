@@ -2,7 +2,8 @@
 
 Plain explanations of every part, with the reason for each choice and the file it
 is in. [WORKED_EXAMPLE.md](WORKED_EXAMPLE.md) has the same steps with numbers. The
-sample data is synthetic.
+sample data is synthetic, except that its diesel prices can be real ones
+([DATA.md](DATA.md)).
 
 ## The words
 
@@ -43,6 +44,15 @@ They publish a table: a percentage at a base diesel price, and a step up for eve
 average published for the week of the ship date (`fuel.py`). A carrier without a
 table, or a ship date before the first price, gets its fixed percentage from
 `carriers.csv`.
+
+**Real diesel prices** (`eia.py`). The U.S. Energy Information Administration
+publishes the average pump price of diesel every week, and carriers' fuel tables often
+refer to it. The sample can use the real 2025 figures. For example, the week of
+20 January 2025 averaged $3.715. The sample carrier C1 charges 16.50 % at $3.00 and
+0.25 % more for each full 5 cents; $3.715 is 14 full steps above $3.00, so its
+surcharge that week is 16.50 + 14 x 0.25 = 20.00 %. The price is real; C1 and its
+table are invented. A copy is kept with the program so that it works offline. The Data
+page and the top of a report say which prices are loaded.
 
 | fuel method | use it when |
 |---|---|

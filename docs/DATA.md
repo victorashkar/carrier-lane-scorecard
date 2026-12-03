@@ -27,6 +27,32 @@ prices does not make any result describe a real company.
   2024-12-30 to 2025-12-29, prices from $3.451 to $3.868. Values are as published;
   only the layout is changed, into the columns of `diesel_prices.csv`.
 
+## Use it
+
+- App: on the Data page tick "Real EIA diesel prices" and press "Load sample".
+- Command line: `python3 -m lanescore generate --diesel eia`, then `load`.
+- Your own data: upload a `diesel_prices.csv` written by the fetch script, for the
+  weeks your shipments left in, together with your `fuel_schedules.csv`.
+
+The sample's invoices are billed at whichever prices you choose, so the audit still
+finds only the planted errors. Do not swap only the price file under an existing
+sample: its invoices were billed at the other prices and many would be flagged.
+
+## What changes with the real prices
+
+Measured with the default sample (12,000 shipments, seed 7):
+
+| | synthetic prices | EIA prices |
+|---|---|---|
+| diesel in the 53 weeks, USD a gallon | 3.506 to 3.685 | 3.451 to 3.868 |
+| mean of those weeks | 3.617 | 3.657 |
+| total billed on all invoices, USD | 4,223,936.32 | 4,232,222.37 |
+| ATL-CLT first choice, average freight | C1, 348.26 | C1, 348.86 |
+
+The first-choice carrier was the same on all 40 lanes. The fuel tables that turn a
+price into a surcharge are invented, so these differences are not a finding about any
+real carrier.
+
 ## Fetch it again
 
 ```
