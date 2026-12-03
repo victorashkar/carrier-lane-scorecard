@@ -36,6 +36,7 @@ jobs:
           python -m lanescore generate --diesel eia
           python -m lanescore load
           python -m lanescore audit
+          python -m lanescore results
       - name: Web pages answer
         run: python tests/smoke_web.py
       - name: Benchmark

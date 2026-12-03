@@ -21,13 +21,15 @@ from .offer_compare import break_even_discount, compare_offer
 from .offer_explain import reasons
 from .reliability import METHODS
 from .report import percent, write_report
+from .results import lines as result_lines, measure
 from .stops import Truck, nearest_stop_routes, plan, read_stops, route_km, route_minutes, total_km
 from .tariffs import TariffBook
 from .transit import transit_records
 from .workdays import calendar_from, parse_date
 from .workspace import Workspace
 
-READS_DATABASE = {"kpi", "transit", "compare", "award", "tenders", "offers", "audit", "report"}
+READS_DATABASE = {"kpi", "transit", "compare", "award", "tenders", "offers", "audit", "report",
+                  "results"}
 
 
 def table(header, rows):
@@ -199,6 +201,10 @@ def cmd_report(args, connection):
         print(f"wrote {path}")
 
 
+def cmd_results(args, connection):
+    print("\n".join(result_lines(measure(connection, args.late_cost))))
+
+
 def cmd_routes(args):
     truck = Truck(capacity_lb=args.capacity)
     stops = read_stops(args.stops)
@@ -304,6 +310,11 @@ def build_parser():
     add_late_costs(sub)
     sub.add_argument("--as-of", type=iso_date, help="report date, default the last day in the data")
     sub.add_argument("--out", default="out")
+    sub.add_argument("--db", default="data/freight.db")
+
+    sub = add("results", cmd_results, "the figures of the README's Results section")
+    sub.set_defaults(as_of=None)
+    sub.add_argument("--late-cost", type=to_cents, default="150", help="USD per late delivery")
     sub.add_argument("--db", default="data/freight.db")
 
     sub = add("routes", cmd_routes, "plan delivery stops")

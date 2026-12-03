@@ -2,7 +2,7 @@
 from collections import defaultdict
 from dataclasses import replace
 
-from .fuel import read_fuel
+from .fuel import DieselPrices, read_fuel
 from .rating import RateBreak, Tariff
 
 
@@ -11,11 +11,14 @@ class TariffBook:
 
     With `weekly_fuel` a carrier that has a fuel table is charged the surcharge of
     the ship date's diesel price; otherwise, and when no price is known yet, its
-    fixed percentage from carriers.csv applies.
+    fixed percentage from carriers.csv applies. `diesel_mills` prices every week at
+    one diesel price instead, to ask what a cheaper or dearer week would change.
     """
 
-    def __init__(self, connection, weekly_fuel=True):
+    def __init__(self, connection, weekly_fuel=True, diesel_mills=None):
         self._fuel_tables, self._diesel = read_fuel(connection) if weekly_fuel else ({}, None)
+        if diesel_mills is not None and weekly_fuel:
+            self._diesel = DieselPrices([("0001-01-01", diesel_mills)])
         accessorials = defaultdict(dict)
         for row in connection.execute("SELECT * FROM accessorials"):
             accessorials[row["carrier_id"]][row["code"]] = row["charge_cents"]
