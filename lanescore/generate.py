@@ -1,4 +1,5 @@
 """Make a synthetic year of freight data. Nothing here is real company data.
+The one real input is optional: weekly diesel prices from EIA (see eia.py).
 
 The generator also writes truth_*.csv files. They hold the hidden probabilities
 and planted invoice errors. The analysis never reads them; only the benchmark
@@ -11,6 +12,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from .eia import read_extract
 from .money import format_usd
 from .workdays import WorkCalendar
 
@@ -66,6 +68,7 @@ FAK = {"C4": ("70", "100")}
 ACCEPTANCE = {"C1": 0.62, "C2": 0.80, "C3": 0.88, "C4": 0.93, "C5": 0.70, "C6": 0.97,
               "C7": 0.85, "C8": 0.90}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
+DIESEL_SOURCES = ("synthetic", "eia")
 INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
 
@@ -96,9 +99,10 @@ def make_capacity(folder, shipments):
               [(c, round(weekly * share)) for c, share in CAPACITY_SHARE.items()])
 
 
-def make_fuel(seed, folder):
+def make_fuel(seed, folder, diesel):
     """Weekly diesel prices for every Monday that starts a week of the year, and one
-    fuel table per carrier."""
+    fuel table per carrier. With diesel="eia" the prices are the real ones cached
+    from EIA; the fuel tables stay invented."""
     rng = random.Random(seed + 1_000_003)
     monday = YEAR_START - timedelta(days=YEAR_START.weekday())
     price, weeks = DIESEL_START, []
@@ -106,6 +110,9 @@ def make_fuel(seed, folder):
         weeks.append((monday.isoformat(), f"{price:.3f}"))
         price += rng.gauss(0, 0.035) + 0.1 * (DIESEL_START - price)
         monday += timedelta(days=7)
+    if diesel == "eia":
+        published = dict(read_extract())
+        weeks = [(day, published[day]) for day, _ in weeks]
     write_csv(folder / "diesel_prices.csv", ["week_start", "usd_per_gallon"], weeks)
     steps_at_start = (Decimal(str(DIESEL_START)) - FUEL_BASE_USD) / FUEL_STEP_USD
     write_csv(folder / "fuel_schedules.csv",
@@ -384,14 +391,20 @@ def _round(amount):
     return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def generate(folder, shipments=12000, seed=7):
-    """Write a full data set. The same seed always gives the same files."""
+def generate(folder, shipments=12000, seed=7, diesel="synthetic"):
+    """Write a full data set. The same arguments always give the same files.
+
+    `diesel` is one of DIESEL_SOURCES. Invoices are billed with whichever prices
+    are chosen, so the audit still finds only the planted errors.
+    """
+    if diesel not in DIESEL_SOURCES:
+        raise ValueError(f"diesel must be one of {', '.join(DIESEL_SOURCES)}")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     make_carriers(rng, folder)
     make_capacity(folder, shipments)
-    make_fuel(seed, folder)
+    make_fuel(seed, folder, diesel)
     lanes = make_lanes(rng)
     make_rates(lanes, folder)
     make_base_tariff(seed, lanes, folder)

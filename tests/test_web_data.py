@@ -54,6 +54,16 @@ class LoadedWorkspaceTests(WebCase):
         self.assertIn("Rejected rows: 6", text)
         self.assertIn("unknown carrier C99", text)
 
+    def test_sample_can_use_real_diesel_prices(self):
+        def load(**form):
+            return self.client.post("/data/sample", follow_redirects=True,
+                                    data={"shipments": "500", **form}).get_data(as_text=True)
+
+        real = load(real_diesel="on")
+        self.assertIn("Diesel prices: real U.S. weekly averages", real)
+        self.assertIn("2025-01-20,3.715", self.page("/data/files/diesel_prices.csv"))
+        self.assertIn("Diesel prices: not the cached EIA figures", load())
+
     def test_upload_replaces_one_file(self):
         response = self.client.post("/data/upload", follow_redirects=True, data={
             "files": [(io.BytesIO(b"day\n2025-01-01\n"), "holidays.csv")]})

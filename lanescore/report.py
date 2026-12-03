@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from .audit import summarise
+from .eia import is_eia
 from .generate import write_csv
 from .kpi import on_time
 from .money import format_usd
@@ -40,9 +41,20 @@ def routing_guide(comparisons):
 
 
 DATA_NOTE = ("The sample data is synthetic: a script in this repository generates it, and it "
-             "describes no real company.")
+             "describes no real company. Only its diesel prices can be real, if chosen.")
 GUIDE_HEADER = ["origin", "dest", "shipments", "primary", "backup", "avg_freight_usd",
                 "late_rate", "risk_cost_usd", "note"]
+
+
+def diesel_note(connection):
+    """Say where the loaded diesel prices come from, so real and made-up are not mixed up."""
+    weeks = [tuple(row) for row in connection.execute("SELECT week_start, mills FROM diesel_prices")]
+    if not weeks:
+        return "Diesel prices: none loaded, so each carrier's fixed fuel rate applies."
+    if is_eia(weeks):
+        return ("Diesel prices: real U.S. weekly averages. Source: U.S. Energy Information "
+                "Administration (Dec 2026).")
+    return "Diesel prices: not the cached EIA figures (in the sample they are synthetic)."
 
 
 def write_report(folder, connection, comparisons, findings, as_of):
@@ -53,7 +65,7 @@ def write_report(folder, connection, comparisons, findings, as_of):
     guide_path = folder / "routing_guide.csv"
     write_csv(guide_path, GUIDE_HEADER, guide)
 
-    parts = [f"# Carrier scorecard as of {as_of}", DATA_NOTE]
+    parts = [f"# Carrier scorecard as of {as_of}", DATA_NOTE, diesel_note(connection)]
     for title, group in (("On-time delivery by carrier", "carrier"),
                          ("On-time delivery by promised month", "month")):
         parts.append(f"## {title}")

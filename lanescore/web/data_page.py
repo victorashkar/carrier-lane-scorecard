@@ -21,7 +21,8 @@ def _page(error=None):
     loaded = workspace.has_data()
     return render_template(
         "data.html", error=error, columns=COLUMNS, optional=OPTIONAL, rejects_shown=REJECTS_SHOWN,
-        counts=workspace.row_counts() if loaded else None, rejects=workspace.rejects())
+        counts=workspace.row_counts() if loaded else None, rejects=workspace.rejects(),
+        diesel_note=workspace.diesel_note() if loaded else None)
 
 
 @pages.post("/sample")
@@ -31,7 +32,8 @@ def load_sample():
         seed = whole_number(request.form, "seed", "Seed", 7, 0, 10 ** 6)
     except InputError as error:
         return _page(error), 400
-    current_app.config["WORKSPACE"].load_sample(shipments, seed)
+    diesel = "eia" if request.form.get("real_diesel") == "on" else "synthetic"
+    current_app.config["WORKSPACE"].load_sample(shipments, seed, diesel)
     return redirect(url_for("data.index"))
 
 

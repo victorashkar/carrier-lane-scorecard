@@ -9,5 +9,5 @@ dependencies = []  # the web pages need requirements.txt
 packages = ["lanescore", "lanescore.web"]
 
 [tool.setuptools.package-data]
-lanescore = ["schema.sql"]
+lanescore = ["schema.sql", "real/*.csv"]
 "lanescore.web" = ["templates/*.html", "static/*"]
