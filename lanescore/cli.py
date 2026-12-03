@@ -13,7 +13,7 @@ from .claims import DEFAULT_WINDOW_DAYS, by_carrier, claim_items
 from .class_tariff import read_offers
 from .compare import Settings, compare_all
 from .explain import explain_lane
-from .generate import generate
+from .generate import DIESEL_SOURCES, generate
 from .kpi import GROUPS, latest_date, on_time
 from .lane_guides import lane_guides
 from .money import format_usd, readable_usd, to_cents
@@ -39,8 +39,9 @@ def table(header, rows):
 
 
 def cmd_generate(args):
-    generate(args.data, args.shipments, args.seed)
-    print(f"wrote synthetic data to {args.data}")
+    generate(args.data, args.shipments, args.seed, args.diesel)
+    real = "; diesel prices are real, from EIA" if args.diesel == "eia" else ""
+    print(f"wrote synthetic data to {args.data}{real}")
 
 
 def cmd_load(args):
@@ -243,6 +244,8 @@ def build_parser():
     sub.add_argument("--data", default="data")
     sub.add_argument("--shipments", type=int, default=12000)
     sub.add_argument("--seed", type=int, default=7)
+    sub.add_argument("--diesel", choices=DIESEL_SOURCES, default="synthetic",
+                     help="eia: real U.S. weekly diesel prices (docs/DATA.md)")
 
     sub = add("load", cmd_load, "load the CSV files into SQLite")
     sub.add_argument("--data", default="data")
