@@ -6,13 +6,13 @@ and planted invoice errors. The analysis never reads them; only the benchmark
 does, to measure how close the analysis gets.
 """
 import csv
-import math
 import random
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
 from .eia import read_extract
+from .generate_invoices import invoice_rows
 from .money import format_usd
 from .workdays import WorkCalendar
 
@@ -69,7 +69,6 @@ ACCEPTANCE = {"C1": 0.62, "C2": 0.80, "C3": 0.88, "C4": 0.93, "C5": 0.70, "C6": 
               "C7": 0.85, "C8": 0.90}
 ACCESSORIALS = {"LIFTGATE": 7500, "RESIDENTIAL": 9500, "INSIDE": 11000}
 DIESEL_SOURCES = ("synthetic", "eia")
-INVOICE_ERRORS = ["FUEL", "FIRST_BREAK", "EXTRA_FEE", "TYPO", "DUPLICATE"]
 
 
 def write_csv(path, header, rows):
@@ -294,67 +293,8 @@ def dirty_rows(rng, rows):
 
 
 def make_invoices(rng, folder):
-    """One invoice per delivered shipment, with its lines; about 5 % carry an error.
-
-    Prices come from a separate straight calculation here rather than from
-    rating.quote(), so the audit is checked against a second implementation.
-    """
-    with (folder / "rates.csv").open(newline="", encoding="utf-8") as handle:
-        rates = {}
-        for r in csv.DictReader(handle):
-            key = (r["carrier_id"], r["origin"], r["dest"], r["valid_from"])
-            rates.setdefault(key, []).append(r)
-    with (folder / "accessorials.csv").open(newline="", encoding="utf-8") as handle:
-        fees = {(r["carrier_id"], r["code"]): Decimal(r["charge_usd"])
-                for r in csv.DictReader(handle)}
-    carriers = {c[0]: c[5] for c in CARRIERS}
-    with (folder / "fuel_schedules.csv").open(newline="", encoding="utf-8") as handle:
-        tables = {r["carrier_id"]: r for r in csv.DictReader(handle)}
-    with (folder / "diesel_prices.csv").open(newline="", encoding="utf-8") as handle:
-        diesel = {r["week_start"]: Decimal(r["usd_per_gallon"]) for r in csv.DictReader(handle)}
-    with (folder / "shipments.csv").open(newline="", encoding="utf-8") as handle:
-        shipments = [r for r in csv.DictReader(handle) if r["delivered_date"]]
-
-    rows, lines, truth, seen = [], [], [], set()
-    for s in shipments:
-        if s["shipment_id"].startswith("BAD") or s["shipment_id"] in seen:
-            continue
-        seen.add(s["shipment_id"])
-        density = carriers[s["carrier_id"]]
-        fuel = _fuel_pct(tables[s["carrier_id"]], diesel, s["ship_date"])
-        period = "2025-01-01" if s["ship_date"] < "2025-07-01" else "2025-07-01"
-        breaks = rates[s["carrier_id"], s["origin"], s["dest"], period]
-        weight = max(int(s["weight_lb"]), int(s["volume_ft3"]) * density)
-        options = [_round(Decimal(max(weight, int(b["min_weight_lb"])))
-                          * Decimal(b["rate_per_cwt_usd"]) / 100) for b in breaks]
-        base = max(min(options), Decimal(breaks[0]["min_charge_usd"]))
-        charges = {"LINEHAUL": base, "FUEL": _round(base * fuel / 100)}
-        charges.update((c, fees[s["carrier_id"], c]) for c in s["accessorials"].split(";") if c)
-        total = sum(charges.values())
-
-        error = rng.choice(INVOICE_ERRORS) if rng.random() < 0.05 else ""
-        billed = total
-        if error == "FUEL":  # surcharge billed two points too high
-            charges["FUEL"] = _round(base * (fuel + 2) / 100)
-        elif error == "FIRST_BREAK":  # weight discount forgotten
-            first = max(options[0], Decimal(breaks[0]["min_charge_usd"]))
-            charges.update(LINEHAUL=first, FUEL=_round(first * fuel / 100))
-        elif error == "EXTRA_FEE":
-            charges["LIFTGATE"] = charges.get("LIFTGATE", 0) + fees[s["carrier_id"], "LIFTGATE"]
-        if error != "TYPO":
-            billed = sum(charges.values())
-        else:  # the total typed $10 too low; the lines are right
-            billed = total - 10
-        invoice_ids = [f"I{len(rows) + 1:06d}"]
-        rows.append((invoice_ids[0], s["shipment_id"], s["carrier_id"], billed))
-        if billed != total:
-            truth.append((invoice_ids[0], error, billed - total))
-        if error == "DUPLICATE":
-            invoice_ids.append(f"I{len(rows) + 1:06d}")
-            rows.append((invoice_ids[1], s["shipment_id"], s["carrier_id"], billed))
-            truth.append((invoice_ids[1], error, billed))
-        lines += [(invoice_id, charge, amount) for invoice_id in invoice_ids
-                  for charge, amount in charges.items()]
+    """One invoice per delivered shipment, with its lines; about 5 % carry an error."""
+    rows, lines, truth = invoice_rows(rng, folder, {c[0]: c[5] for c in CARRIERS})
     write_csv(folder / "invoices.csv",
               ["invoice_id", "shipment_id", "carrier_id", "billed_usd"], rows)
     write_csv(folder / "invoice_lines.csv", ["invoice_id", "charge", "amount_usd"], lines)
@@ -378,17 +318,6 @@ def make_stops(rng, seed, folder, count=40):
         rows.append(row)
     write_csv(folder / "stops.csv", ["stop_id", "x_km", "y_km", "weight_lb", "service_min",
                                      "open_min", "close_min"], rows)
-
-
-def _fuel_pct(table, diesel, ship_date):
-    shipped = date.fromisoformat(ship_date)
-    price = diesel[(shipped - timedelta(days=shipped.weekday())).isoformat()]
-    steps = math.floor((price - Decimal(table["base_diesel_usd"])) / Decimal(table["step_usd"]))
-    return max(Decimal(0), Decimal(table["base_pct"]) + steps * Decimal(table["step_pct"]))
-
-
-def _round(amount):
-    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def generate(folder, shipments=12000, seed=7, diesel="synthetic"):
