@@ -25,8 +25,8 @@ class ChangelogTest(unittest.TestCase):
                 self.assertTrue(line == "## Unreleased" or HEADING.match(line), line)
 
     def test_release_quotes_the_measured_results(self):
-        release = CHANGELOG.split("## [1.0.0]")[1]
-        self.assertIn("8\n  of 40 lanes", release)
+        release = " ".join(CHANGELOG.split("## [1.0.0]")[1].split())
+        self.assertIn("on 8 of 40 lanes", release)
         self.assertIn("14.6 %", release)
 
 

@@ -1,5 +1,7 @@
 # carrier-lane-scorecard
 
+[![ci](https://github.com/victorashkar/carrier-lane-scorecard/actions/workflows/ci.yml/badge.svg)](https://github.com/victorashkar/carrier-lane-scorecard/actions/workflows/ci.yml)
+
 A Python tool that reads shipment, tariff and invoice CSV files and answers seven
 logistics questions:
 
