@@ -172,7 +172,7 @@ everywhere.
 ```mermaid
 flowchart LR
     EIA[real/eia_diesel_weekly.csv<br>eia.py: EIA diesel prices] -. optional .-> G
-    G[generate.py<br>synthetic CSV] --> W[workspace.py<br>load.py: check rows]
+    G[generate.py<br>generate_invoices.py<br>synthetic CSV] --> W[workspace.py<br>load.py: check rows]
     U[uploaded CSV] --> W
     W --> D[(SQLite)]
     D --> T[tariffs.py + rating.py<br>price a shipment]

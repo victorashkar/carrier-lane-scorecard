@@ -350,7 +350,8 @@ for its numbers. Nothing is stored between requests except the files in the data
 ## How the results are checked
 
 - Hand-computed cases, including the whole worked example.
-- A second implementation: the generator prices invoices with its own code, and the
-  audit must agree to the cent. The exact stop planner checks the fast one.
+- A second implementation: the generator prices invoices with its own code
+  (`generate_invoices.py`: price the shipment correctly, then make one of five billing
+  errors on about one bill in twenty), and the audit must agree to the cent. The exact stop planner checks the fast one.
 - Known truth: the generator records the true late probabilities and planted errors,
   which the analysis never reads. `benchmark.py` compares the results with them.
