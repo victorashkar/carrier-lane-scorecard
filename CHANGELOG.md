@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- The README ends with "What I learned" (risk cost against the cheapest rate, blending
+  short lane histories, open shipments, Fisher's test, routing guide order, the award,
+  the fuel rule in the audit) and "Next steps" taken from docs/ROADMAP.md.
+
 ## [1.0.0] - 2026-12-03
 
 First release. The tool reads a shipper's shipment, tariff, tender and invoice CSV
