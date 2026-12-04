@@ -27,6 +27,28 @@ diesel prices" on the Data page, or run `python3 -m lanescore generate --diesel 
 The default sample, the example output and the benchmark below use synthetic diesel
 prices. [docs/DATA.md](docs/DATA.md) lists what is real and gives the source and terms.
 
+## Problem
+
+A shipper that moves freight between the same cities every week has to decide, lane
+by lane, which trucking carrier gets the loads. The usual shortcut is to give each lane
+to the carrier with the lowest quoted rate. That ignores three costs that show up later:
+
+- **Late deliveries.** A cheap carrier that misses one delivery in three can cost more
+  than a dearer one that is on time, once a missed appointment, a stock-out or an
+  expedited replacement is counted. Late rates on a single lane rest on few shipments,
+  so they have to be estimated with care.
+- **Refused loads and capacity.** Carriers turn down some loads and can only take so
+  many a week, so the cheapest carrier cannot simply get everything.
+- **Billing errors.** Freight bills are often wrong: fuel surcharges at the wrong
+  diesel price, a missed weight break, extra fees, the same shipment billed twice.
+  Overcharges have to be claimed within a deadline.
+
+The data to answer these questions already sits in a shipper's files: past shipments
+with promised and actual delivery dates, each carrier's tariff and fuel table, tender
+records and invoices. This tool reads those files, prices the same past shipments with
+every carrier, adds the expected cost of being late, and shows the answer with its
+reasons, so that a buyer can check a recommendation instead of trusting a single score.
+
 ## Run it
 
 ```
@@ -114,10 +136,40 @@ More: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains every part in plain 
 [docs/WORKED_EXAMPLE.md](docs/WORKED_EXAMPLE.md) can be checked by hand, and
 [docs/ROADMAP.md](docs/ROADMAP.md) lists what is missing.
 
+## Screenshots
+
+These are the real pages, taken with headless Chrome from the default sample
+(12,000 synthetic shipments, seed 7) by `python3 scripts/screenshots.py`, which starts
+the server, loads the sample and saves the images in `docs/screenshots/`.
+
+One lane, ATL to CLT: why C1 is first, each carrier's freight and cost of being late,
+and how the ranking changes with the cost of a late delivery. The figures are the
+same as in the command line example above.
+
+![Lane ATL to CLT: ranking, reasons and break-even chart](docs/screenshots/lane_atl_clt.png)
+
+Best carrier on each lane, with a note where the pick is not the cheapest carrier:
+
+![Routing guide for all lanes](docs/screenshots/lanes.png)
+
+On-time delivery by carrier with 95 % ranges, and the invoice audit with the amount to
+claim back from each carrier:
+
+![On-time delivery KPIs by carrier](docs/screenshots/kpi.png)
+
+![Invoice audit: findings and amount to claim per carrier](docs/screenshots/audit.png)
+
 ## Architecture
+
+CSV files are checked row by row and loaded into one SQLite database. Every
+calculation reads from it; the web pages and the command line only call the
+calculations and format their answers. The pricing step (`rating.py`) is shared by
+the ranking, the audit and the results, so a carrier's price is computed the same way
+everywhere.
 
 ```mermaid
 flowchart LR
+    EIA[real/eia_diesel_weekly.csv<br>eia.py: EIA diesel prices] -. optional .-> G
     G[generate.py<br>synthetic CSV] --> W[workspace.py<br>load.py: check rows]
     U[uploaded CSV] --> W
     W --> D[(SQLite)]
@@ -144,6 +196,9 @@ flowchart LR
     A --> O
     S --> O
     R --> O
+    T --> RS[results.py<br>picks and fuel at real diesel]
+    C --> RS
+    RS --> RC[cli.py results<br>README figures]
 ```
 
 ## Results
