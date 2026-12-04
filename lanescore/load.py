@@ -145,7 +145,15 @@ OPTIONAL = {"capacity.csv", "fuel_schedules.csv", "diesel_prices.csv", "base_rat
 REFERENCE = {"invoice_lines.csv": "invoice_id"}
 
 
-def _parse(row, columns):
+def _parse(row, columns, header_size):
+    # csv.DictReader puts values beyond the header under the key None. A value there
+    # means a comma inside an unquoted field shifted every later value one column
+    # to the right, so no value after it can be trusted. Blank cells to the right of
+    # the table (trailing commas) shift nothing and are ignored.
+    extra = row.get(None) or []
+    if any(value.strip() for value in extra):
+        raise ValueError(f"{header_size + len(extra)} values for {header_size} columns; "
+                         "quote any value that contains a comma")
     values = []
     for name, (_, parser) in columns.items():
         raw = row[name]
@@ -195,7 +203,7 @@ def load_file(connection, path):
                 raise ValueError(f"{path.name} has no column {', '.join(sorted(missing))}")
             for row in reader:
                 try:
-                    connection.execute(sql, _parse(row, columns))
+                    connection.execute(sql, _parse(row, columns, len(reader.fieldnames)))
                     loaded += 1
                 except sqlite3.IntegrityError as error:
                     reason = _explain(error, row, path.name)

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from lanescore import db
-from lanescore.load import load_file
+from lanescore.load import Reject, load_file
 
 CARRIERS = "carrier_id,name,fuel_pct,min_density_lb_ft3\nC1,Carrier One,18.5,10\n"
 HEADER = (
@@ -57,6 +57,33 @@ class LoadTests(unittest.TestCase):
                 self.assertEqual(loaded, 1)
                 self.assertEqual([r.line for r in rejects], [3])
                 self.assertTrue(rejects[0].reason)
+
+    def test_row_with_more_values_than_columns_is_rejected(self):
+        # "LIFTGATE,RESIDENTIAL" was typed without quotes, so the row has 14 values
+        # for 13 columns. Loading it would drop the residential fee and store
+        # RESIDENTIAL as the delay reason instead of CARRIER.
+        row = GOOD.replace("S1", "S2").replace(",4,4,,", ",4,4,LIFTGATE,RESIDENTIAL,CARRIER")
+        loaded, rejects = self.load("shipments.csv", HEADER + GOOD + row)
+        self.assertEqual(loaded, 1)
+        self.assertEqual(rejects, [Reject("shipments.csv", 3,
+                                          "14 values for 13 columns; quote any value "
+                                          "that contains a comma")])
+        self.assertEqual([r[0] for r in self.db.execute("SELECT shipment_id FROM shipments")],
+                         ["S1"])
+
+    def test_unquoted_comma_in_a_name_is_named_as_the_reason(self):
+        loaded, rejects = self.load("carriers.csv", (
+            "carrier_id,name,fuel_pct,min_density_lb_ft3\nC2,Acme, Inc,18.5,10\n"))
+        self.assertEqual(loaded, 0)
+        self.assertEqual([r.reason for r in rejects], [
+            "5 values for 4 columns; quote any value that contains a comma"])
+
+    def test_empty_values_after_the_last_column_are_ignored(self):
+        # Spreadsheets often save blank cells to the right of the table as trailing
+        # commas. The values still line up, so the row is kept.
+        loaded, rejects = self.load("carriers.csv", (
+            "carrier_id,name,fuel_pct,min_density_lb_ft3\nC3,Carrier Three,18.5,10,,\n"))
+        self.assertEqual((loaded, rejects), (1, []))
 
     def test_missing_column_stops_the_load(self):
         with self.assertRaisesRegex(ValueError, "weight_lb"):
