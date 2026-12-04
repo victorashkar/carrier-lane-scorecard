@@ -53,6 +53,36 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn("  push:", triggers)
         self.assertIn("  pull_request:", triggers)
 
+    def test_learned_and_next_steps_close_the_readme(self):
+        titles = re.findall(r"^## (.+)$", README, re.M)
+        self.assertEqual(titles[-3:], ["Limitations", "What I learned", "Next steps"])
+        self.assertGreaterEqual(section("What I learned").count("\n- "), 3)
+        self.assertGreaterEqual(section("Next steps").count("\n- "), 3)
+
+    def test_every_learned_figure_is_one_the_readme_measured(self):
+        learned = section("What I learned")
+        measured = " ".join(section(title) for title in ("Results", "Benchmark"))
+        measured += " " + section("Run it")  # the ATL-CLT example output
+        figures = re.findall(r"\$?\d+(?:\.\d+)?(?= %)|\$?\d+(?:\.\d+)?", learned)
+        # hand-checked: 8 of 40 lanes, 82.5 and 64.0 %, weights 2 to 5 and 10 or 20,
+        # 15 of 52 and 15 of 58, 83.1 %, about $1, 20 to 285 shipments, 15.1 %
+        for figure in ("8", "40", "82.5", "64.0", "52", "58", "83.1", "285", "15.1"):
+            self.assertIn(figure, figures)
+        for figure in figures:
+            with self.subTest(figure=figure):
+                self.assertRegex(measured, rf"(?<![\d.]){re.escape(figure)}(?![\d])")
+
+    def test_learned_and_next_steps_name_real_files(self):
+        text = section("What I learned") + section("Next steps")
+        names = re.findall(r"`([a-z_]+\.py)`", text)
+        self.assertIn("reliability.py", names)
+        self.assertIn("claims.py", names)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertTrue((ROOT / "lanescore" / name).is_file()
+                                or (ROOT / name).is_file(), name)
+        self.assertIn("LateRates", (ROOT / "lanescore" / "reliability.py").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
