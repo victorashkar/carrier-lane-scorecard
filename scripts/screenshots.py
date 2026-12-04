@@ -78,7 +78,7 @@ def take(chrome, base, out_dir):
             command.insert(1, f"--user-data-dir={profile}")
             subprocess.run(command, check=True, timeout=120,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            print(f"{page} -> {target.relative_to(ROOT)}")
+            print(f"{page} -> {target}")
 
 
 def main(argv=None):

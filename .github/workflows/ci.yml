@@ -39,5 +39,7 @@ jobs:
           python -m lanescore results
       - name: Web pages answer
         run: python tests/smoke_web.py
+      - name: Screenshots with headless Chrome
+        run: python scripts/screenshots.py --chrome google-chrome --out "$RUNNER_TEMP/screenshots"
       - name: Benchmark
         run: python benchmark.py
