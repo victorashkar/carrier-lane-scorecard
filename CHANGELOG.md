@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## Unreleased
 
+- A CSV row with more values than columns, usually an unquoted comma such as
+  `LIFTGATE,RESIDENTIAL`, is now rejected with the reason "14 values for 13 columns;
+  quote any value that contains a comma". Before, it loaded with the later values in
+  the wrong columns, which dropped a fee and changed the delay reason. Empty cells
+  after the last column are still accepted.
 - The README ends with "What I learned" (risk cost against the cheapest rate, blending
   short lane histories, open shipments, Fisher's test, routing guide order, the award,
   the fuel rule in the audit) and "Next steps" taken from docs/ROADMAP.md.

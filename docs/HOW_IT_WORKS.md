@@ -23,7 +23,10 @@ sample data is synthetic, except that its diesel prices can be real ones
 Each CSV row is either stored or rejected with a reason: a wrong date, an unknown
 carrier, a negative weight. One bad row does not stop the rest, because a year of
 data always has some. A missing column does stop it, since then every row would be
-wrong. New files are read in a temporary folder first and replace the old ones only
+wrong. A row with more values than the file has columns is rejected too: it
+usually means a comma inside a value that was not put in quotes (`Acme, Inc` or
+`LIFTGATE,RESIDENTIAL`), which moves every later value into the wrong column. Empty
+cells after the last column are ignored, since they move nothing. New files are read in a temporary folder first and replace the old ones only
 if that worked. `capacity.csv` may be left out; then no carrier has a limit. Money is stored as whole cents; computers cannot hold 0.10 exactly as
 a decimal fraction.
 
