@@ -462,3 +462,45 @@ Speed depends on the machine; the other figures repeat exactly because seeds are
   shortest plan; with windows there is no exact plan to compare with.
 - The generator spreads past shipments evenly at random over the carriers on a lane.
   Apart from one carrier that gets worse in July, its carriers do not change.
+
+## What I learned
+
+- The lowest quoted rate is the wrong question. Once a late delivery has a price, the
+  pick moves away from the cheapest carrier on 8 of 40 lanes, and on synthetic data
+  where the truth is known, ranking by risk cost picked the best carrier on 82.5 % of
+  lanes against 64.0 % for the cheapest freight.
+- Picking the minimum over carriers rewards luck. A carrier with a short, clean record
+  on a lane looks best by chance, so `LateRates` in `reliability.py` blends each lane
+  with the carrier's record on all lanes. The weight that estimated rates most
+  accurately (2 to 5) was not the one that picked best on small data (10 or 20).
+- A late rate needs the right denominator. A shipment that is not yet past its promised
+  date is neither on time nor late, so it is left out (`status <> 'OPEN'`); counting it
+  as on time makes a carrier with recent volume look better than it is.
+- Small differences on one lane are usually noise. On ATL-CLT, C1 was late 15 of 52
+  times and C5 15 of 58; Fisher's exact test puts the chance of a gap that large at
+  83.1 %, so the explanation says the lane's own record cannot tell them apart.
+- The order of a routing guide can be proved, not guessed. Swapping two neighbours in
+  the guide gives the rule in `tender.py`: offer loads by risk cost plus refusal cost
+  divided by acceptance. A brute-force test over every order checks it.
+- Greedy is not enough when capacity binds. Vogel's regret rule came within about $1 a
+  shipment of the cheapest award but left 20 to 285 shipments without a carrier; the
+  min-cost flow in `flow.py` placed all of them.
+- An audit is only as good as its fuel rule. With each carrier's fuel table it flagged
+  every planted error and nothing else; with one fixed fuel rate the precision fell to
+  15.1 %, so most flags would have been claims against correct bills.
+
+## Next steps
+
+- Award by weight or truckloads with a capacity per lane (`award.py`, `flow.py`), since
+  carriers commit trucks, not shipment counts.
+- Let an accepted discount offer become the carrier's tariff in `rating.py`, so the
+  ranking, the award and the audit all use it, and give the base tariff dates.
+- Add an invoice date to the invoice files so `claims.py` can count the filing window
+  from the date the contract names.
+- Make acceptance depend on season and on the volume given, and work out the award and
+  the routing guide together; today the award ignores refusals and the guide ignores
+  capacity.
+- Try other half-lives than 91 days for the recent late rate in `benchmark.py`, and use
+  a regional EIA diesel series for carriers whose fuel tables follow one.
+- Move stops between routes after the savings step in `stops.py`, and allow more than
+  one delivery window a stop.
