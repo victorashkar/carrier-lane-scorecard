@@ -4,7 +4,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from . import db
+from . import __version__, db
 from .acceptance import AcceptanceRates
 from .award import demands_from, every_method, limits_for, weekly_capacity, weeks_of_history
 from .award_explain import capacity_value, lane_rows
@@ -231,6 +231,7 @@ def iso_date(text):
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="lanescore", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"lanescore {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def add(name, function, help_text):

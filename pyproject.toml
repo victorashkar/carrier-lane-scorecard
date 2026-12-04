@@ -1,6 +1,6 @@
 [project]
 name = "carrier-lane-scorecard"
-version = "0.1.0"
+version = "1.0.0"
 description = "Compare carrier rates per lane, measure on-time delivery and plan delivery stops."
 requires-python = ">=3.9"
 dependencies = []  # the web pages need requirements.txt
